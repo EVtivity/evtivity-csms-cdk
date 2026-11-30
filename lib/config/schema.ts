@@ -1066,6 +1066,21 @@ export const configSchema = z
         message: `unsupported driver language ${String(driverLanguage)}: use en, de, es, zh or zh-TW`,
       });
     }
+    // The default station display language, checked like the Helm chart: empty keeps the
+    // dashboard value, anything else must be a display language the CSMS has.
+    const stationLanguage = c.appSettings['stationMessage.language'];
+    if (
+      stationLanguage != null &&
+      stationLanguage !== '' &&
+      (typeof stationLanguage !== 'string' ||
+        !['en', 'de', 'es', 'zh', 'zh-TW'].includes(stationLanguage))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appSettings', 'stationMessage.language'],
+        message: `unsupported station display language ${String(stationLanguage)}: use en, de, es, zh or zh-TW`,
+      });
+    }
     for (const az of c.vpc.availabilityZones) {
       if (!az.startsWith(c.region)) {
         ctx.addIssue({

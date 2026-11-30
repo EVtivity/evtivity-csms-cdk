@@ -205,6 +205,23 @@ void describe('config validation', () => {
     assert.throws(loadWith('appSettings:\n  system.driverLanguage: [de]\n'), /driver language/);
   });
 
+  void it('checks the default station display language', () => {
+    assert.doesNotThrow(loadWith('appSettings:\n  stationMessage.language: zh-TW\n'));
+    assert.doesNotThrow(loadWith("appSettings:\n  stationMessage.language: ''\n"));
+    assert.throws(
+      loadWith('appSettings:\n  stationMessage.language: ko\n'),
+      /station display language/,
+    );
+    assert.throws(
+      loadWith('appSettings:\n  stationMessage.language: fr\n'),
+      /station display language/,
+    );
+    assert.throws(
+      loadWith('appSettings:\n  stationMessage.language: [de]\n'),
+      /station display language/,
+    );
+  });
+
   void it('rejects the moved stripe payment settings', () => {
     assert.throws(
       loadWith('appSettings:\n  stripe.preAuthAmountCents: 5000\n'),
