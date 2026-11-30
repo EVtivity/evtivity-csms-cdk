@@ -182,7 +182,7 @@ const LIST_SETTING_KEYS = new Set(Object.keys(LIST_SETTING_RULES));
 const AI_PROVIDERS = ['anthropic', 'openai', 'gemini', 'deepseek'];
 const AI_EFFORTS = ['low', 'medium', 'high'];
 const AI_SUPPORT_TONES = ['professional', 'friendly', 'formal'];
-const AI_LANGUAGES = ['en', 'de', 'es', 'ko', 'zh', 'zh-TW'];
+const AI_LANGUAGES = ['en', 'de', 'es', 'zh', 'zh-TW'];
 // Boolean AI settings (operations AI, driver support AI, insights, workers, MCP).
 const AI_BOOLEAN_KEYS = [
   'opsAi.enabled',
@@ -1058,12 +1058,12 @@ export const configSchema = z
     if (
       driverLanguage != null &&
       (typeof driverLanguage !== 'string' ||
-        !['en', 'de', 'es', 'ko', 'zh', 'zh-TW'].includes(driverLanguage))
+        !['en', 'de', 'es', 'zh', 'zh-TW'].includes(driverLanguage))
     ) {
       ctx.addIssue({
         code: 'custom',
         path: ['appSettings', 'system.driverLanguage'],
-        message: `unsupported driver language ${String(driverLanguage)}: use en, de, es, ko, zh or zh-TW`,
+        message: `unsupported driver language ${String(driverLanguage)}: use en, de, es, zh or zh-TW`,
       });
     }
     for (const az of c.vpc.availabilityZones) {

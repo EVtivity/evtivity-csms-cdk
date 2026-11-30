@@ -273,10 +273,11 @@ void describe('AI operations, insight, worker, MCP and budget settings', () => {
   });
 
   void it('validates the insight language', () => {
-    for (const language of ['en', 'de', 'es', 'ko', 'zh', 'zh-TW']) {
+    for (const language of ['en', 'de', 'es', 'zh', 'zh-TW']) {
       assert.doesNotThrow(setting('aiInsights.primaryLanguage', language));
     }
-    assert.throws(setting('aiInsights.primaryLanguage', 'fr'), /use en, de, es, ko, zh, zh-TW/);
+    assert.throws(setting('aiInsights.primaryLanguage', 'fr'), /use en, de, es, zh, zh-TW/);
+    assert.throws(setting('aiInsights.primaryLanguage', 'ko'), /use en, de, es, zh, zh-TW/);
   });
 
   void it('accepts a list of at most 50 http or https origins without a path', () => {

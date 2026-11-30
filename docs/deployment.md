@@ -315,7 +315,7 @@ These keys are optional. Leave one out to keep the value set in the dashboard. P
 | `aiInsights.cooldownMinutes`               | Whole number of minutes from 1 to 10080                                                     |
 | `aiInsights.siteIncidentThreshold`         | Whole number of stations from 2 to 1000                                                     |
 | `aiInsights.maxPerSitePerDay`              | Whole number from 1 to 10000                                                                |
-| `aiInsights.primaryLanguage`               | `en`, `de`, `es`, `ko`, `zh`, or `zh-TW`                                                    |
+| `aiInsights.primaryLanguage`               | `en`, `de`, `es`, `zh`, or `zh-TW`                                                          |
 | `aiInsights.retentionDays`                 | Whole number of days from 1 to 3650                                                         |
 | `aiWorkers.<job>.enabled`                  | `true` or `false` for `networkSummary`, `stuckSessions`, and `tariffAnomalies`              |
 | `aiWorkers.stuckSessions.idleMinutes`      | Whole number of minutes from 15 to 1440                                                     |
