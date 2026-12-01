@@ -1239,6 +1239,20 @@ export const configSchema = z
     numberIssue('fleet.invoiceRunDay', 1, 28, true);
     // Fleet credit an account session reserves per slice, validated like the Helm chart and the API.
     numberIssue('fleet.creditReservationCents', 1, 100_000_000, true);
+    // Idle EVSE allowance of load management: 0, or 6 to 80 A, like the Helm chart and the API.
+    const idleAllowance = c.appSettings['loadManagement.idleEvseAllowanceA'];
+    if (
+      idleAllowance != null &&
+      (typeof idleAllowance !== 'number' ||
+        !Number.isFinite(idleAllowance) ||
+        (idleAllowance !== 0 && (idleAllowance < 6 || idleAllowance > 80)))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appSettings', 'loadManagement.idleEvseAllowanceA'],
+        message: 'use 0 or a number of amps from 6 to 80',
+      });
+    }
     // AI assistant settings, validated like the Helm chart and the API.
     numberIssue('ai.rateLimit.userPerMinute', 1, 1000, true);
     numberIssue('ai.rateLimit.sitePerMinute', 1, 100_000, true);
