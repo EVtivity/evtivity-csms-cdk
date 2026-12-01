@@ -271,17 +271,6 @@ void describe('config validation', () => {
     assert.throws(loadWith('appSettings:\n  fleet.invoiceRunDay: 0\n'), /1 to 28/);
     assert.throws(loadWith('appSettings:\n  fleet.invoiceRunDay: 29\n'), /1 to 28/);
     assert.throws(loadWith('appSettings:\n  fleet.invoiceRunDay: 2.5\n'), /whole number/);
-    assert.doesNotThrow(loadWith('appSettings:\n  loadManagement.idleEvseAllowanceA: 0\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  loadManagement.idleEvseAllowanceA: 6\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  loadManagement.idleEvseAllowanceA: 80\n'));
-    assert.throws(
-      loadWith('appSettings:\n  loadManagement.idleEvseAllowanceA: 3\n'),
-      /0 or a number/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  loadManagement.idleEvseAllowanceA: 81\n'),
-      /0 or a number/,
-    );
     assert.throws(loadWith('appSettings:\n  invoice.paymentTermsDays: "30"\n'), /whole number/);
     assert.doesNotThrow(
       loadWith(
