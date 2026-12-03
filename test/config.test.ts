@@ -195,6 +195,77 @@ void describe('config validation', () => {
     assert.throws(loadWith('appSettings:\n  company.weekStart: 1\n'), /monday or sunday/);
   });
 
+  void it('rejects the removed tax ID keys and checks the VAT ID and tax number', () => {
+    assert.throws(
+      loadWith('appSettings:\n  company.taxId: DE123456789\n'),
+      /removed: set company.vatId or company.taxNumber/,
+    );
+    assert.throws(
+      loadWith('appSettings:\n  company.taxIdLabel: Steuernummer\n'),
+      /removed: set company.vatId or company.taxNumber/,
+    );
+    assert.throws(
+      loadWith('appSettings:\n  company.taxId: ""\n'),
+      /removed: set company.vatId or company.taxNumber/,
+    );
+    assert.doesNotThrow(
+      loadWith('appSettings:\n  company.vatId: DE123456789\n  company.taxNumber: 12/345/67890\n'),
+    );
+    assert.doesNotThrow(loadWith('appSettings:\n  company.vatId: ""\n  company.taxNumber: ""\n'));
+    assert.doesNotThrow(loadWith('appSettings:\n  company.vatId: ATU12345678\n'));
+    assert.throws(loadWith('appSettings:\n  company.vatId: "123456789"\n'), /VAT ID/);
+    assert.throws(loadWith('appSettings:\n  company.vatId: de123456789\n'), /VAT ID/);
+    assert.throws(loadWith('appSettings:\n  company.vatId: DE 123 456 789\n'), /VAT ID/);
+    assert.throws(loadWith('appSettings:\n  company.vatId: DE123456789012345\n'), /VAT ID/);
+    assert.throws(loadWith('appSettings:\n  company.vatId: 123\n'), /VAT ID/);
+    assert.doesNotThrow(loadWith(`appSettings:\n  company.taxNumber: "${'1'.repeat(32)}"\n`));
+    assert.throws(
+      loadWith(`appSettings:\n  company.taxNumber: "${'1'.repeat(33)}"\n`),
+      /at most 32/,
+    );
+    assert.throws(loadWith('appSettings:\n  company.taxNumber: "12\\n345"\n'), /at most 32/);
+  });
+
+  void it('checks the invoice payment QR fallback and the driver email PDF switch', () => {
+    assert.doesNotThrow(loadWith('appSettings:\n  invoice.paymentQrFallback: ""\n'));
+    assert.doesNotThrow(
+      loadWith(
+        'appSettings:\n  invoice.paymentQrFallback: "https://pay.example.com/i/{invoiceNumber}?a={amount}&c={currency}"\n',
+      ),
+    );
+    assert.doesNotThrow(
+      loadWith(
+        'appSettings:\n  invoice.paymentQrFallback: "Invoice {invoiceNumber} {amount} {currency}"\n',
+      ),
+    );
+    for (const value of [
+      'http://pay.example.com/{invoiceNumber}',
+      'javascript:alert(1)',
+      'ftp://example.com/{invoiceNumber}',
+    ]) {
+      assert.throws(
+        loadWith(`appSettings:\n  invoice.paymentQrFallback: "${value}"\n`),
+        /plain text or an https:\/\/ URL/,
+        value,
+      );
+    }
+    assert.doesNotThrow(
+      loadWith(`appSettings:\n  invoice.paymentQrFallback: "${'x'.repeat(300)}"\n`),
+    );
+    assert.throws(
+      loadWith(`appSettings:\n  invoice.paymentQrFallback: "${'x'.repeat(301)}"\n`),
+      /at most 300/,
+    );
+    assert.throws(loadWith('appSettings:\n  invoice.paymentQrFallback: "a\\nb"\n'), /at most 300/);
+    assert.throws(loadWith('appSettings:\n  invoice.paymentQrFallback: 5\n'), /at most 300/);
+    assert.doesNotThrow(loadWith('appSettings:\n  invoice.attachPdfToDriverEmail: true\n'));
+    assert.doesNotThrow(loadWith('appSettings:\n  invoice.attachPdfToDriverEmail: false\n'));
+    assert.throws(
+      loadWith('appSettings:\n  invoice.attachPdfToDriverEmail: "yes"\n'),
+      /true or false/,
+    );
+  });
+
   void it('checks the distance unit and language of new drivers', () => {
     assert.doesNotThrow(loadWith('appSettings:\n  system.distanceUnit: km\n'));
     assert.doesNotThrow(loadWith('appSettings:\n  system.driverLanguage: zh-TW\n'));

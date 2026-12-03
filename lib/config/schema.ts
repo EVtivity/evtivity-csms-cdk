@@ -228,6 +228,10 @@ const IBAN_FORMAT = /^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/;
 const BIC_FORMAT = /^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/;
+// EU VAT IDs: two letters, then 2 to 14 letters, digits, + or * (a copy of the API rule).
+const VAT_ID_FORMAT = /^[A-Z]{2}[0-9A-Z+*]{2,14}$/;
+const URL_SCHEME_PREFIX = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+const HTTPS_PREFIX = /^https:\/\//i;
 
 /** An IBAN without spaces in upper case that passes the ISO 13616 mod-97 check. */
 function isValidIban(iban: string): boolean {
@@ -924,6 +928,13 @@ export const configSchema = z
             'removed: data retention is set in the CSMS under Settings > Data Retention, not in appSettings',
         });
       }
+      if (key === 'company.taxId' || key === 'company.taxIdLabel') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['appSettings', key],
+          message: 'removed: set company.vatId or company.taxNumber',
+        });
+      }
       if (key === 'stripe.currency' || key === 'pricing.currency') {
         ctx.addIssue({
           code: 'custom',
@@ -1301,13 +1312,69 @@ export const configSchema = z
         });
       }
     }
-    // invoice.epcQrEnabled, the bus depot interface switch (VDV 463, off on a fresh install) and
+    // Invoice seller tax IDs (v0.1.53), validated like the Helm chart and the API
+    // (`@evtivity/lib/invoice-seller`, copied because the CDK cannot import it): the VAT ID
+    // without spaces in upper case, country prefix first; the tax number one line of at most
+    // 32 characters.
+    const vatId = c.appSettings['company.vatId'];
+    if (
+      vatId != null &&
+      vatId !== '' &&
+      (typeof vatId !== 'string' || !VAT_ID_FORMAT.test(vatId))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appSettings', 'company.vatId'],
+        message:
+          'use a VAT ID without spaces in upper case, country prefix first (two letters, then 2 to 14 letters, digits, + or *), or ""',
+      });
+    }
+    const taxNumber = c.appSettings['company.taxNumber'];
+    if (
+      taxNumber != null &&
+      (typeof taxNumber !== 'string' ||
+        CONTROL_CHARACTERS.test(taxNumber) ||
+        taxNumber.trim().length > 32)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appSettings', 'company.taxNumber'],
+        message: 'use one line of at most 32 characters',
+      });
+    }
+    // Payment QR code for invoices without an EPC QR code (v0.1.53): plain text or an https://
+    // URL template, one line of at most 300 characters; any other URL scheme is refused.
+    const qrFallback = c.appSettings['invoice.paymentQrFallback'];
+    if (qrFallback != null) {
+      if (
+        typeof qrFallback !== 'string' ||
+        CONTROL_CHARACTERS.test(qrFallback) ||
+        qrFallback.trim().length > 300
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['appSettings', 'invoice.paymentQrFallback'],
+          message: 'use one line of at most 300 characters, or ""',
+        });
+      } else if (
+        URL_SCHEME_PREFIX.test(qrFallback.trim()) &&
+        !HTTPS_PREFIX.test(qrFallback.trim())
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['appSettings', 'invoice.paymentQrFallback'],
+          message: 'use plain text or an https:// URL, other URL schemes are refused',
+        });
+      }
+    }
+    // invoice.epcQrEnabled, invoice.attachPdfToDriverEmail (off on a fresh install), the bus depot interface switch (VDV 463, off on a fresh install) and
     // the driver RFID self-service switch (on on a fresh install; the API reads any other value
     // as off), the CSMS update check switch (on on a fresh install; false stops the worker from
     // contacting evtivity.com) and the station units switch (off on a fresh install; the API
     // reads any other value as off) are stored as JSON booleans.
     for (const key of [
       'invoice.epcQrEnabled',
+      'invoice.attachPdfToDriverEmail',
       'vdv463.enabled',
       'portal.rfidSelfServiceEnabled',
       'system.updateCheckEnabled',
