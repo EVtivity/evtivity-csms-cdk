@@ -227,7 +227,7 @@ Logs are in `/evtivity/<env>/db-job` under the `seed-demo/` stream prefix.
 
 ### Simulated payments: `payments.allowSimulatedProvider`
 
-Sets `PAYMENTS_ALLOW_SIMULATED` on the api, ocpp, and worker services, which allows the simulated (test) payment provider. It moves no money. Off by default. Prod rejects it. `appSettings['payments.provider']` accepts `none` and `stripe`, plus `simulated` when this is on. Select Adyen in Settings > Payment after the upgrade.
+Sets `PAYMENTS_ALLOW_SIMULATED` on the api, ocpp, and worker services, which allows the simulated (test) payment provider. It moves no money. Off by default. Prod rejects it. The payment provider, the test provider included, is selected in the CSMS under Settings > Payment > General.
 
 ### Simulated payment terminals: `paymentTerminals.allowSimulatedProvider`
 
