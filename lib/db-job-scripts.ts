@@ -20,7 +20,11 @@ const APP_GROUP_ROLE = 'evtivity_app_group';
 export const BOOTSTRAP_JS = `
 import postgres from 'postgres';
 
-const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+const sql = postgres(process.env.DATABASE_URL, {
+  max: 1,
+  infer: true,
+  connection: { application_name: 'evtivity-db-job' },
+});
 const group = '${APP_GROUP_ROLE}';
 const owner = process.env.DB_USER;
 const database = process.env.DB_NAME;
@@ -69,7 +73,11 @@ try {
 export const SIMULATOR_TARGETS_JS = `
 import postgres from 'postgres';
 
-const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+const sql = postgres(process.env.DATABASE_URL, {
+  max: 1,
+  infer: true,
+  connection: { application_name: 'evtivity-db-job' },
+});
 try {
   const plain = await sql.unsafe(
     'UPDATE css_stations SET target_url = $1, updated_at = now() WHERE target_url = $2',
@@ -87,7 +95,8 @@ try {
 
 /**
  * Applies SETTINGS_JSON with the CSMS apply script of the migrate image: it writes only
- * deployment settings and logs every other key as ignored, by name only.
+ * deployment settings and logs every other key, and the names in SETTINGS_IGNORED_JSON,
+ * as ignored, by name only.
  */
 export const APPLY_SETTINGS_SH = 'node /app/scripts/apply-config-settings.mjs';
 
@@ -119,7 +128,11 @@ export const SEED_DEMO_POST_JS = `
 import postgres from 'postgres';
 import argon2 from 'argon2';
 
-const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+const sql = postgres(process.env.DATABASE_URL, {
+  max: 1,
+  infer: true,
+  connection: { application_name: 'evtivity-db-job' },
+});
 const limit = Number(process.env.DEMO_STATION_LIMIT ?? '0');
 const plainUrl = process.env.SEED_CSS_TARGET_URL;
 const tlsUrl = process.env.SEED_CSS_TLS_TARGET_URL;

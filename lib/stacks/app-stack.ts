@@ -51,7 +51,7 @@ import {
   serviceUrl,
   zoneApex,
 } from '../util.js';
-import { deploymentAppSettings } from '../config/setting-ownership.js';
+import { deploymentAppSettings, movedAppSettings } from '../config/setting-ownership.js';
 
 export interface AppStackProps extends StackProps {
   config: Config;
@@ -161,6 +161,7 @@ export class AppStack extends Stack {
       settingsKeySecret: data.settingsKeySecret,
       initialAdminSecret: data.initialAdminSecret,
       settings,
+      ignoredSettings: movedAppSettings(config.appSettings),
       simulator: {
         ocppUrl,
         ocppTlsUrl,

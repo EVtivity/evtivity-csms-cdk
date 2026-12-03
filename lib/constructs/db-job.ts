@@ -42,6 +42,8 @@ export interface DbJobProps {
   settingsKeySecret: secretsmanager.ISecret;
   initialAdminSecret: secretsmanager.ISecret;
   settings: Record<string, AppSettingValue>;
+  /** The appSettings keys the CSMS owns that the config sets: left out of `settings`, named only. */
+  ignoredSettings: readonly string[];
   /** Internal OCPP URLs that simulator stations connect to. */
   simulator: { ocppUrl: string; ocppTlsUrl: string };
   /** Present when seedDemo.enabled. */
@@ -112,6 +114,8 @@ export class DbJob extends Construct {
     // Both jobs run the migrate image as the node user with a read-only root
     // and a /tmp scratch volume, connecting as the database owner.
     const settingsJson = JSON.stringify(props.settings);
+    // Names only, never values: the apply script logs and records them as ignored.
+    const ignoredSettingsJson = JSON.stringify(props.ignoredSettings);
     const jobTask = (
       id: string,
       o: {
@@ -153,6 +157,7 @@ export class DbJob extends Construct {
             DB_NAME: props.dbName,
             DB_SSLMODE: 'require',
             SETTINGS_JSON: settingsJson,
+            SETTINGS_IGNORED_JSON: ignoredSettingsJson,
             ...o.environment,
           },
           secrets: {

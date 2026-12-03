@@ -17,8 +17,8 @@ const CDK_CONTEXT = (
   JSON.parse(readFileSync('cdk.json', 'utf8')) as { context: Record<string, unknown> }
 ).context;
 
-/** The environment of the database job container, synthesized from dev.yaml plus `local`. */
-function dbJobEnvironment(local: string): Record<string, unknown> {
+/** The environment of every job container that applies settings, from dev.yaml plus `local`. */
+function jobEnvironments(local: string): Record<string, unknown>[] {
   const dir = mkdtempSync(join(tmpdir(), 'evt-dbjob-'));
   const base = load(readFileSync('config/dev.yaml', 'utf-8')) as Record<string, unknown>;
   writeFileSync(join(dir, 'dev.yaml'), JSON.stringify(base));
@@ -27,16 +27,25 @@ function dbJobEnvironment(local: string): Record<string, unknown> {
   const app = new App({ context: { ...CDK_CONTEXT, 'aws:cdk:bundling-stacks': [] } });
   const stacks = buildApp(app, config, '2026-01-01');
   const tasks = Template.fromStack(stacks.app).findResources('AWS::ECS::TaskDefinition');
+  const envs: Record<string, unknown>[] = [];
   for (const task of Object.values(tasks)) {
     const props = task['Properties'] as {
       ContainerDefinitions: { Environment?: { Name: string; Value: unknown }[] }[];
     };
     for (const container of props.ContainerDefinitions) {
       const env = Object.fromEntries((container.Environment ?? []).map((e) => [e.Name, e.Value]));
-      if ('SETTINGS_JSON' in env) return env;
+      if ('SETTINGS_JSON' in env) envs.push(env);
     }
   }
-  throw new Error('no task definition carries SETTINGS_JSON');
+  if (envs.length === 0) throw new Error('no task definition carries SETTINGS_JSON');
+  return envs;
+}
+
+/** The environment of the database job container, synthesized from dev.yaml plus `local`. */
+function dbJobEnvironment(local: string): Record<string, unknown> {
+  const [env] = jobEnvironments(local);
+  if (env == null) throw new Error('no task definition carries SETTINGS_JSON');
+  return env;
 }
 
 /**
@@ -68,6 +77,45 @@ void describe('database job scripts', () => {
     assert.ok('s3.bucket' in stored);
     for (const key of ['company.currency', 'security.mfa.required', 'stationUnits.enabled']) {
       assert.equal(key in stored, false, `${key} is passed`);
+    }
+  });
+
+  // The settings the config sets that the CSMS owns never reach SETTINGS_JSON, so both jobs
+  // pass their names (never values) for the apply script to log and record as ignored.
+  void it('passes the ignored setting names, and no value, to the database and demo jobs', () => {
+    const envs = jobEnvironments(
+      'seedDemo:\n  enabled: true\npayments:\n  allowSimulatedProvider: true\n' +
+        'appSettings:\n  company.name: Secret Name Co\n  security.mfa.required: all\n' +
+        '  guest.startsPerIpPerHour: 10\n',
+    );
+    assert.equal(envs.length, 2, 'the database job and the demo job');
+    for (const env of envs) {
+      const text = resolveText(env['SETTINGS_IGNORED_JSON']);
+      assert.deepEqual(JSON.parse(text), ['company.name', 'security.mfa.required']);
+      for (const value of ['Secret Name Co', 'all', '10']) assert.ok(!text.includes(value));
+    }
+    const [none] = jobEnvironments('appSettings:\n  guest.startsPerIpPerHour: 10\n');
+    assert.deepEqual(JSON.parse(resolveText(none?.['SETTINGS_IGNORED_JSON'])), []);
+  });
+
+  // postgres.js 4 leaves parameter types to the server without infer, and the payment
+  // provider switch counts unnamed connections as processes of an old release.
+  void it('names every database connection of the job scripts and infers parameter types', () => {
+    for (const script of [
+      scripts.BOOTSTRAP_JS,
+      scripts.SIMULATOR_TARGETS_JS,
+      scripts.SEED_DEMO_POST_JS,
+    ]) {
+      const calls = script.match(/postgres\([^)]*\{[^}]*\{[^}]*\}[^}]*\}\)/g) ?? [];
+      assert.equal(
+        calls.length,
+        (script.match(/postgres\(/g) ?? []).length,
+        'a postgres() call without options',
+      );
+      for (const call of calls) {
+        assert.match(call, /infer: true/);
+        assert.match(call, /application_name: 'evtivity-db-job'/);
+      }
     }
   });
 
