@@ -202,7 +202,7 @@ void describe('config validation', () => {
     );
     assert.throws(
       loadWith('appSettings:\n  company.taxIdLabel: Steuernummer\n'),
-      /removed: set company.vatId or company.taxNumber/,
+      /removed: set company.vatIdLabel or company.taxNumberLabel/,
     );
     assert.throws(
       loadWith('appSettings:\n  company.taxId: ""\n'),
@@ -224,6 +224,21 @@ void describe('config validation', () => {
       /at most 32/,
     );
     assert.throws(loadWith('appSettings:\n  company.taxNumber: "12\\n345"\n'), /at most 32/);
+  });
+
+  void it('checks the VAT ID and tax number labels', () => {
+    assert.doesNotThrow(
+      loadWith('appSettings:\n  company.vatIdLabel: USt-IdNr.\n  company.taxNumberLabel: EIN\n'),
+    );
+    assert.doesNotThrow(
+      loadWith('appSettings:\n  company.vatIdLabel: ""\n  company.taxNumberLabel: ""\n'),
+    );
+    assert.doesNotThrow(loadWith(`appSettings:\n  company.taxNumberLabel: "${'x'.repeat(40)}"\n`));
+    for (const key of ['company.vatIdLabel', 'company.taxNumberLabel']) {
+      assert.throws(loadWith(`appSettings:\n  ${key}: "${'x'.repeat(41)}"\n`), /at most 40/);
+      assert.throws(loadWith(`appSettings:\n  ${key}: "E\\nIN"\n`), /at most 40/);
+      assert.throws(loadWith(`appSettings:\n  ${key}: 7\n`), /at most 40/);
+    }
   });
 
   void it('checks the invoice payment QR fallback and the driver email PDF switch', () => {

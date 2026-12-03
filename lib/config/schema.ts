@@ -932,7 +932,10 @@ export const configSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['appSettings', key],
-          message: 'removed: set company.vatId or company.taxNumber',
+          message:
+            key === 'company.taxId'
+              ? 'removed: set company.vatId or company.taxNumber'
+              : 'removed: set company.vatIdLabel or company.taxNumberLabel',
         });
       }
       if (key === 'stripe.currency' || key === 'pricing.currency') {
@@ -1315,7 +1318,7 @@ export const configSchema = z
     // Invoice seller tax IDs (v0.1.53), validated like the Helm chart and the API
     // (`@evtivity/lib/invoice-seller`, copied because the CDK cannot import it): the VAT ID
     // without spaces in upper case, country prefix first; the tax number one line of at most
-    // 32 characters.
+    // 32 characters; each label one line of at most 40 characters.
     const vatId = c.appSettings['company.vatId'];
     if (
       vatId != null &&
@@ -1341,6 +1344,19 @@ export const configSchema = z
         path: ['appSettings', 'company.taxNumber'],
         message: 'use one line of at most 32 characters',
       });
+    }
+    for (const labelKey of ['company.vatIdLabel', 'company.taxNumberLabel']) {
+      const label = c.appSettings[labelKey];
+      if (
+        label != null &&
+        (typeof label !== 'string' || CONTROL_CHARACTERS.test(label) || label.trim().length > 40)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['appSettings', labelKey],
+          message: 'use one line of at most 40 characters',
+        });
+      }
     }
     // Payment QR code for invoices without an EPC QR code (v0.1.53): plain text or an https://
     // URL template, one line of at most 300 characters; any other URL scheme is refused.
