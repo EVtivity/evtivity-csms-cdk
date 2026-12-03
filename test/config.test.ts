@@ -196,6 +196,15 @@ void describe('config validation', () => {
       { 's3.bucket': 'b', 'guest.startsPerIpPerHour': 5 },
     );
     assert.equal(movedSettingsWarning([]), null);
+    // The five unused settings removed in v0.1.53 are ignored too, and the warning says so.
+    const removedConfig = loadWith(
+      'appSettings:\n  system.name: Old\n  ocpp.commandRetryMaxAttempts: 3\n',
+    )() as Config;
+    assert.deepEqual(deploymentAppSettings(removedConfig.appSettings), {});
+    assert.match(
+      movedSettingsWarning(['ocpp.commandRetryMaxAttempts', 'system.name']) ?? '',
+      /ocpp.commandRetryMaxAttempts, system.name were removed in v0.1.53: nothing read them\./,
+    );
     // The guest limits and the mobile lists keep their checks.
     assert.throws(loadWith('appSettings:\n  mobile.app.urlSchemes: evtivity\n'), /list/);
   });
