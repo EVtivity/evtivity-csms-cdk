@@ -51,6 +51,7 @@ import {
   serviceUrl,
   zoneApex,
 } from '../util.js';
+import { deploymentAppSettings } from '../config/setting-ownership.js';
 
 export interface AppStackProps extends StackProps {
   config: Config;
@@ -142,7 +143,7 @@ export class AppStack extends Stack {
     const settings: Record<string, AppSettingValue> = {
       's3.bucket': props.appBucketName,
       's3.region': config.region,
-      ...config.appSettings,
+      ...deploymentAppSettings(config.appSettings),
     };
     const dbJob = new DbJob(this, 'DbJob', {
       config,

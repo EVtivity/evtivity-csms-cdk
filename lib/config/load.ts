@@ -12,6 +12,7 @@ import {
   type EnvName,
 } from './schema.js';
 import { isSizingPreset, sizingOf, type SizingPreset } from './sizing.js';
+import { movedAppSettings, movedSettingsWarning } from './setting-ownership.js';
 
 const VALID_ENVS: EnvName[] = ['dev', 'qa', 'prod'];
 
@@ -112,6 +113,8 @@ export function loadConfig(
   }
   const rpNote = webauthnPortalRpNote(result.data);
   if (rpNote != null) console.warn(`Note: ${rpNote}`);
+  const moved = movedSettingsWarning(movedAppSettings(result.data.appSettings));
+  if (moved != null) console.warn(`Warning: ${moved}`);
   return withWebauthnRpIdLowercased(result.data);
 }
 

@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { load } from 'js-yaml';
 import { loadConfig } from '../lib/config/load.js';
+import { deploymentAppSettings, movedSettingsWarning } from '../lib/config/setting-ownership.js';
 import {
   DERIVED_SERVICE_ENV_VARS,
   webauthnPortalRpNote,
@@ -48,25 +49,7 @@ void describe('config validation', () => {
     );
   });
 
-  void it('checks the passkey settings and the WebAuthn relying party ID', () => {
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  security.mfa.webauthnEnabled: true\n' +
-          '  security.mfa.passkeyLoginEnabled: true\n',
-      ),
-    );
-    assert.doesNotThrow(loadWith('appSettings:\n  security.mfa.webauthnEnabled: false\n'));
-    assert.throws(
-      loadWith('appSettings:\n  security.mfa.webauthnEnabled: "yes"\n'),
-      /use true or false/,
-    );
-    assert.throws(
-      loadWith(
-        'appSettings:\n  security.mfa.webauthnEnabled: false\n' +
-          '  security.mfa.passkeyLoginEnabled: true\n',
-      ),
-      /passkey sign-in uses passkeys/,
-    );
+  void it('checks the WebAuthn relying party ID', () => {
     for (const rpId of ['dev.evtivity.com', 'evtivity.com', 'csms.dev.evtivity.com']) {
       assert.doesNotThrow(loadWith(`services:\n  api:\n    env:\n      WEBAUTHN_RP_ID: ${rpId}\n`));
     }
@@ -95,32 +78,6 @@ void describe('config validation', () => {
         message,
       );
     }
-  });
-
-  void it('checks required MFA for drivers', () => {
-    assert.doesNotThrow(loadWith('appSettings:\n  security.mfa.requireDrivers: true\n'));
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  security.mfa.requireDrivers: true\n  security.mfa.emailEnabled: false\n',
-      ),
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.mfa.requireDrivers: "true"\n'),
-      /use true or false/,
-    );
-    assert.throws(
-      loadWith(
-        'appSettings:\n  security.mfa.requireDrivers: true\n' +
-          '  security.mfa.emailEnabled: false\n  security.mfa.totpEnabled: false\n',
-      ),
-      /no driver without a phone can set up MFA/,
-    );
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  security.mfa.requireDrivers: false\n' +
-          '  security.mfa.emailEnabled: false\n  security.mfa.totpEnabled: false\n',
-      ),
-    );
   });
 
   void it('notes when the WebAuthn relying party ID does not serve the portal', () => {
@@ -181,131 +138,10 @@ void describe('config validation', () => {
     );
   });
 
-  void it('rejects the removed currency settings and unsupported company currencies', () => {
+  void it('rejects the removed currency settings', () => {
     assert.throws(loadWith('appSettings:\n  stripe.currency: EUR\n'), /one currency/);
     assert.throws(loadWith('appSettings:\n  pricing.currency: EUR\n'), /one currency/);
-    assert.throws(loadWith('appSettings:\n  company.currency: JPY\n'), /unsupported currency/);
     assert.doesNotThrow(loadWith('appSettings:\n  company.currency: EUR\n'));
-  });
-
-  void it('accepts monday or sunday as the company week start', () => {
-    assert.doesNotThrow(loadWith('appSettings:\n  company.weekStart: sunday\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  company.weekStart: monday\n'));
-    assert.throws(loadWith('appSettings:\n  company.weekStart: friday\n'), /monday or sunday/);
-    assert.throws(loadWith('appSettings:\n  company.weekStart: 1\n'), /monday or sunday/);
-  });
-
-  void it('rejects the removed tax ID keys and checks the VAT ID and tax number', () => {
-    assert.throws(
-      loadWith('appSettings:\n  company.taxId: DE123456789\n'),
-      /removed: set company.vatId or company.taxNumber/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  company.taxIdLabel: Steuernummer\n'),
-      /removed: set company.vatIdLabel or company.taxNumberLabel/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  company.taxId: ""\n'),
-      /removed: set company.vatId or company.taxNumber/,
-    );
-    assert.doesNotThrow(
-      loadWith('appSettings:\n  company.vatId: DE123456789\n  company.taxNumber: 12/345/67890\n'),
-    );
-    assert.doesNotThrow(loadWith('appSettings:\n  company.vatId: ""\n  company.taxNumber: ""\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  company.vatId: ATU12345678\n'));
-    assert.throws(loadWith('appSettings:\n  company.vatId: "123456789"\n'), /VAT ID/);
-    assert.throws(loadWith('appSettings:\n  company.vatId: de123456789\n'), /VAT ID/);
-    assert.throws(loadWith('appSettings:\n  company.vatId: DE 123 456 789\n'), /VAT ID/);
-    assert.throws(loadWith('appSettings:\n  company.vatId: DE123456789012345\n'), /VAT ID/);
-    assert.throws(loadWith('appSettings:\n  company.vatId: 123\n'), /VAT ID/);
-    assert.doesNotThrow(loadWith(`appSettings:\n  company.taxNumber: "${'1'.repeat(32)}"\n`));
-    assert.throws(
-      loadWith(`appSettings:\n  company.taxNumber: "${'1'.repeat(33)}"\n`),
-      /at most 32/,
-    );
-    assert.throws(loadWith('appSettings:\n  company.taxNumber: "12\\n345"\n'), /at most 32/);
-  });
-
-  void it('checks the VAT ID and tax number labels', () => {
-    assert.doesNotThrow(
-      loadWith('appSettings:\n  company.vatIdLabel: USt-IdNr.\n  company.taxNumberLabel: EIN\n'),
-    );
-    assert.doesNotThrow(
-      loadWith('appSettings:\n  company.vatIdLabel: ""\n  company.taxNumberLabel: ""\n'),
-    );
-    assert.doesNotThrow(loadWith(`appSettings:\n  company.taxNumberLabel: "${'x'.repeat(40)}"\n`));
-    for (const key of ['company.vatIdLabel', 'company.taxNumberLabel']) {
-      assert.throws(loadWith(`appSettings:\n  ${key}: "${'x'.repeat(41)}"\n`), /at most 40/);
-      assert.throws(loadWith(`appSettings:\n  ${key}: "E\\nIN"\n`), /at most 40/);
-      assert.throws(loadWith(`appSettings:\n  ${key}: 7\n`), /at most 40/);
-    }
-  });
-
-  void it('checks the invoice payment QR fallback and the driver email PDF switch', () => {
-    assert.doesNotThrow(loadWith('appSettings:\n  invoice.paymentQrFallback: ""\n'));
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  invoice.paymentQrFallback: "https://pay.example.com/i/{invoiceNumber}?a={amount}&c={currency}"\n',
-      ),
-    );
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  invoice.paymentQrFallback: "Invoice {invoiceNumber} {amount} {currency}"\n',
-      ),
-    );
-    for (const value of [
-      'http://pay.example.com/{invoiceNumber}',
-      'javascript:alert(1)',
-      'ftp://example.com/{invoiceNumber}',
-    ]) {
-      assert.throws(
-        loadWith(`appSettings:\n  invoice.paymentQrFallback: "${value}"\n`),
-        /plain text or an https:\/\/ URL/,
-        value,
-      );
-    }
-    assert.doesNotThrow(
-      loadWith(`appSettings:\n  invoice.paymentQrFallback: "${'x'.repeat(300)}"\n`),
-    );
-    assert.throws(
-      loadWith(`appSettings:\n  invoice.paymentQrFallback: "${'x'.repeat(301)}"\n`),
-      /at most 300/,
-    );
-    assert.throws(loadWith('appSettings:\n  invoice.paymentQrFallback: "a\\nb"\n'), /at most 300/);
-    assert.throws(loadWith('appSettings:\n  invoice.paymentQrFallback: 5\n'), /at most 300/);
-    assert.doesNotThrow(loadWith('appSettings:\n  invoice.attachPdfToDriverEmail: true\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  invoice.attachPdfToDriverEmail: false\n'));
-    assert.throws(
-      loadWith('appSettings:\n  invoice.attachPdfToDriverEmail: "yes"\n'),
-      /true or false/,
-    );
-  });
-
-  void it('checks the distance unit and language of new drivers', () => {
-    assert.doesNotThrow(loadWith('appSettings:\n  system.distanceUnit: km\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  system.driverLanguage: zh-TW\n'));
-    assert.throws(loadWith('appSettings:\n  system.distanceUnit: mi\n'), /distance unit/);
-    assert.throws(loadWith('appSettings:\n  system.driverLanguage: fr\n'), /driver language/);
-    assert.throws(loadWith('appSettings:\n  system.driverLanguage: ko\n'), /driver language/);
-    assert.throws(loadWith('appSettings:\n  system.distanceUnit: [km]\n'), /distance unit/);
-    assert.throws(loadWith('appSettings:\n  system.driverLanguage: [de]\n'), /driver language/);
-  });
-
-  void it('checks the default station display language', () => {
-    assert.doesNotThrow(loadWith('appSettings:\n  stationMessage.language: zh-TW\n'));
-    assert.doesNotThrow(loadWith("appSettings:\n  stationMessage.language: ''\n"));
-    assert.throws(
-      loadWith('appSettings:\n  stationMessage.language: ko\n'),
-      /station display language/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  stationMessage.language: fr\n'),
-      /station display language/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  stationMessage.language: [de]\n'),
-      /station display language/,
-    );
   });
 
   void it('rejects the moved stripe payment settings', () => {
@@ -319,203 +155,49 @@ void describe('config validation', () => {
     );
   });
 
-  void it('validates the payment amount and test provider settings', () => {
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  payments.preAuthAmountCents: 7500\n  payments.platformFeePercent: 2.5\n' +
-          '  simulated.resultMode: sync\n  simulated.asyncDelaySeconds: 0\n' +
-          '  simulated.randomFailureRate: 0.1\n',
-      ),
-    );
-    assert.doesNotThrow(loadWith('appSettings:\n  payments.preAuthAmountCents: 1000000\n'));
-    assert.throws(loadWith('appSettings:\n  payments.preAuthAmountCents: 0\n'), /1 to 1000000/);
-    assert.throws(loadWith('appSettings:\n  payments.preAuthAmountCents: 12.5\n'), /whole number/);
-    assert.throws(
-      loadWith('appSettings:\n  payments.preAuthAmountCents: "5000"\n'),
-      /whole number/,
-    );
-    assert.throws(loadWith('appSettings:\n  payments.platformFeePercent: 101\n'), /0 to 100/);
-    assert.doesNotThrow(loadWith('appSettings:\n  simulated.resultMode: async\n'));
-    assert.throws(loadWith('appSettings:\n  simulated.resultMode: later\n'), /use sync or async/);
-    assert.throws(loadWith('appSettings:\n  simulated.asyncDelaySeconds: 3601\n'), /0 to 3600/);
-    assert.throws(loadWith('appSettings:\n  simulated.randomFailureRate: 1.5\n'), /0 to 1/);
-    assert.doesNotThrow(loadWith('appSettings:\n  prepaid.lowCreditThresholdCents: 0\n'));
-    assert.throws(
-      loadWith('appSettings:\n  prepaid.lowCreditThresholdCents: -1\n'),
-      /0 to 100000000/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  prepaid.lowCreditThresholdCents: 2.5\n'),
-      /whole number/,
-    );
-    assert.doesNotThrow(loadWith('appSettings:\n  invoice.paymentTermsDays: 0\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  invoice.paymentTermsDays: 365\n'));
-    assert.throws(loadWith('appSettings:\n  invoice.paymentTermsDays: 366\n'), /0 to 365/);
-    assert.throws(loadWith('appSettings:\n  invoice.paymentTermsDays: 7.5\n'), /whole number/);
-    assert.doesNotThrow(loadWith('appSettings:\n  fleet.invoiceRunDay: 1\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  fleet.invoiceRunDay: 28\n'));
-    assert.throws(loadWith('appSettings:\n  fleet.invoiceRunDay: 0\n'), /1 to 28/);
-    assert.throws(loadWith('appSettings:\n  fleet.invoiceRunDay: 29\n'), /1 to 28/);
-    assert.throws(loadWith('appSettings:\n  fleet.invoiceRunDay: 2.5\n'), /whole number/);
-    assert.throws(loadWith('appSettings:\n  invoice.paymentTermsDays: "30"\n'), /whole number/);
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  company.iban: DE89370400440532013000\n  company.bic: COBADEFFXXX\n' +
-          '  company.bankAccountHolder: Acme GmbH\n  company.bankName: Commerzbank\n' +
-          '  invoice.epcQrEnabled: false\n',
-      ),
-    );
-    assert.doesNotThrow(loadWith('appSettings:\n  company.iban: ""\n  company.bic: ""\n'));
-    assert.throws(loadWith('appSettings:\n  company.iban: DE89370400440532013001\n'), /valid IBAN/);
-    assert.throws(loadWith('appSettings:\n  company.iban: DE89 3704 0044 0532 0130 00\n'), /IBAN/);
-    assert.throws(loadWith('appSettings:\n  company.bic: COBADEF\n'), /BIC/);
-    assert.throws(loadWith('appSettings:\n  company.bic: cobadeff\n'), /BIC/);
-    assert.throws(
-      loadWith(`appSettings:\n  company.bankAccountHolder: ${'x'.repeat(71)}\n`),
-      /at most 70/,
-    );
-    assert.throws(loadWith('appSettings:\n  invoice.epcQrEnabled: "yes"\n'), /true or false/);
-    assert.doesNotThrow(loadWith('appSettings:\n  vdv463.enabled: true\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  vdv463.enabled: false\n'));
-    assert.throws(loadWith('appSettings:\n  vdv463.enabled: "true"\n'), /true or false/);
-    assert.throws(loadWith('appSettings:\n  vdv463.enabled: 1\n'), /true or false/);
-    assert.doesNotThrow(loadWith('appSettings:\n  stationUnits.enabled: true\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  stationUnits.enabled: false\n'));
-    assert.throws(loadWith('appSettings:\n  stationUnits.enabled: "true"\n'), /true or false/);
-    assert.throws(loadWith('appSettings:\n  stationUnits.enabled: 1\n'), /true or false/);
-    assert.doesNotThrow(loadWith('appSettings:\n  portal.rfidSelfServiceEnabled: true\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  portal.rfidSelfServiceEnabled: false\n'));
-    assert.throws(
-      loadWith('appSettings:\n  portal.rfidSelfServiceEnabled: "false"\n'),
-      /true or false/,
-    );
+  void it('checks the update check switch, a deployment setting', () => {
     assert.doesNotThrow(loadWith('appSettings:\n  system.updateCheckEnabled: true\n'));
     assert.doesNotThrow(loadWith('appSettings:\n  system.updateCheckEnabled: false\n'));
     assert.throws(
       loadWith('appSettings:\n  system.updateCheckEnabled: "false"\n'),
       /true or false/,
     );
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  security.password.minLength: 8\n' +
-          '  security.password.requireUppercase: false\n  security.password.requireLowercase: true\n' +
-          '  security.password.requireNumber: true\n  security.password.requireSymbol: true\n' +
-          '  security.session.operatorAccessMinutes: 5\n  security.session.operatorRefreshDays: 90\n' +
-          '  security.session.driverAccessMinutes: 1440\n  security.session.driverRefreshDays: 365\n',
-      ),
+  });
+
+  void it('accepts dashboard settings, warns by name and passes only deployment settings', () => {
+    const warnings: string[] = [];
+    const warn = console.warn;
+    console.warn = (message: string) => {
+      warnings.push(message);
+    };
+    try {
+      const config = loadWith(
+        'appSettings:\n  company.currency: JPY\n  company.taxId: DE123456789\n' +
+          '  security.mfa.required: everyone\n  ocpp.heartbeatInterval: 5\n' +
+          '  guest.startsPerIpPerHour: 10\n',
+      )() as Config;
+      assert.equal(config.appSettings['company.currency'], 'JPY');
+    } finally {
+      console.warn = warn;
+    }
+    const warning = warnings.find((w) => w.startsWith('Warning: Ignored'));
+    assert.ok(warning != null, 'no warning for the dashboard settings');
+    assert.match(
+      warning,
+      /Ignored 4 appSettings set in the config: company.currency, company.taxId, ocpp.heartbeatInterval, security.mfa.required\./,
     );
-    assert.doesNotThrow(loadWith('appSettings:\n  security.password.minLength: 64\n'));
-    assert.throws(loadWith('appSettings:\n  security.password.minLength: 7\n'), /8 to 64/);
-    assert.throws(loadWith('appSettings:\n  security.password.minLength: 65\n'), /8 to 64/);
-    assert.throws(loadWith('appSettings:\n  security.password.minLength: 12.5\n'), /whole number/);
-    assert.throws(loadWith('appSettings:\n  security.password.minLength: "12"\n'), /whole number/);
-    assert.throws(
-      loadWith('appSettings:\n  security.password.requireSymbol: "true"\n'),
-      /true or false/,
+    for (const value of ['JPY', 'DE123456789', 'everyone']) assert.ok(!warning.includes(value));
+    assert.deepEqual(
+      deploymentAppSettings({
+        'company.name': 'Acme',
+        's3.bucket': 'b',
+        'guest.startsPerIpPerHour': 5,
+      }),
+      { 's3.bucket': 'b', 'guest.startsPerIpPerHour': 5 },
     );
-    assert.throws(
-      loadWith('appSettings:\n  security.password.requireNumber: 1\n'),
-      /true or false/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.session.operatorAccessMinutes: 4\n'),
-      /5 to 1440/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.session.operatorRefreshDays: 91\n'),
-      /1 to 90/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.session.driverAccessMinutes: 1441\n'),
-      /5 to 1440/,
-    );
-    assert.throws(loadWith('appSettings:\n  security.session.driverRefreshDays: 0\n'), /1 to 365/);
-    assert.doesNotThrow(loadWith('appSettings:\n  security.mfa.required: "off"\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  security.mfa.required: all\n'));
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  security.mfa.required: roles\n' +
-          '  security.mfa.requiredRoles: [Admin, Site Manager]\n',
-      ),
-    );
-    assert.doesNotThrow(loadWith('appSettings:\n  security.mfa.requiredRoles: []\n'));
-    assert.throws(
-      loadWith(
-        'appSettings:\n  security.mfa.required: all\n' +
-          '  security.mfa.emailEnabled: false\n  security.mfa.totpEnabled: false\n',
-      ),
-      /needs security.mfa.emailEnabled or security.mfa.totpEnabled/,
-    );
-    assert.throws(
-      loadWith(
-        'appSettings:\n  security.mfa.required: roles\n  security.mfa.requiredRoles: [Admin]\n' +
-          '  security.mfa.emailEnabled: false\n  security.mfa.totpEnabled: false\n',
-      ),
-      /needs security.mfa.emailEnabled or security.mfa.totpEnabled/,
-    );
-    assert.doesNotThrow(
-      loadWith('appSettings:\n  security.mfa.required: all\n  security.mfa.emailEnabled: false\n'),
-    );
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  security.mfa.required: "off"\n' +
-          '  security.mfa.emailEnabled: false\n  security.mfa.totpEnabled: false\n',
-      ),
-    );
-    assert.throws(loadWith('appSettings:\n  security.mfa.required: some\n'), /off, all, roles/);
-    assert.throws(loadWith('appSettings:\n  security.mfa.required: true\n'), /off, all, roles/);
-    assert.throws(
-      loadWith('appSettings:\n  security.mfa.required: roles\n'),
-      /needs at least one role/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.mfa.required: roles\n  security.mfa.requiredRoles: []\n'),
-      /needs at least one role/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.mfa.requiredRoles: Admin\n'),
-      /list of role names/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.mfa.requiredRoles: [Admin, " "]\n'),
-      /not a role name/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.mfa.requiredRoles: [Admin, 7]\n'),
-      /requiredRoles/,
-    );
-    // The dashboard caps: at most 50 roles, each at most 100 characters.
-    const roles = (n: number) => Array.from({ length: n }, (_, k) => `Role${String(k + 1)}`);
-    assert.doesNotThrow(
-      loadWith(`appSettings:\n  security.mfa.requiredRoles: [${roles(50).join(', ')}]\n`),
-    );
-    assert.throws(
-      loadWith(`appSettings:\n  security.mfa.requiredRoles: [${roles(51).join(', ')}]\n`),
-      /use at most 50 entries/,
-    );
-    assert.doesNotThrow(
-      loadWith(`appSettings:\n  security.mfa.requiredRoles: [${'r'.repeat(100)}]\n`),
-    );
-    assert.throws(
-      loadWith(`appSettings:\n  security.mfa.requiredRoles: [Admin, ${'r'.repeat(101)}]\n`),
-      /longer than 100 characters/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.mfa.requiredRoles: [Admin, Admin]\n'),
-      /name each entry once/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  security.session.driverRefreshDays: true\n'),
-      /whole number/,
-    );
-    assert.doesNotThrow(loadWith('appSettings:\n  fleet.creditReservationCents: 1\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  fleet.creditReservationCents: 100000000\n'));
-    assert.throws(loadWith('appSettings:\n  fleet.creditReservationCents: 0\n'), /1 to 100000000/);
-    assert.throws(loadWith('appSettings:\n  fleet.creditReservationCents: 50.5\n'), /whole number/);
-    assert.throws(
-      loadWith('appSettings:\n  fleet.creditReservationCents: "5000"\n'),
-      /whole number/,
-    );
+    assert.equal(movedSettingsWarning([]), null);
+    // The guest limits and the mobile lists keep their checks.
+    assert.throws(loadWith('appSettings:\n  mobile.app.urlSchemes: evtivity\n'), /list/);
   });
 
   void it('rejects credentials in appSettings', () => {
@@ -556,10 +238,6 @@ void describe('config validation', () => {
         id,
       );
     }
-    assert.throws(
-      loadWith('appSettings:\n  company.currency: [EUR]\n'),
-      /lists are allowed only for/,
-    );
   });
 
   void it('rejects availability zones outside the region', () => {
@@ -668,44 +346,6 @@ void describe('config validation', () => {
     );
     assert.throws(loadWith('loadManagement:\n  allowSimulatedEnergyAssets: "true"\n'));
     assert.throws(loadWith('loadManagement:\n  unknown: true\n'));
-  });
-
-  void it('validates the payment provider setting', () => {
-    assert.doesNotThrow(loadWith('appSettings:\n  payments.provider: stripe\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  payments.provider: none\n'));
-    assert.throws(
-      loadWith('appSettings:\n  payments.provider: adyen\n'),
-      /select Adyen in Settings > Payment after the upgrade/,
-    );
-    assert.throws(loadWith('appSettings:\n  payments.provider: braintree\n'), /payment provider/);
-    assert.throws(loadWith('appSettings:\n  payments.provider: simulated\n'), /payment provider/);
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  payments.provider: simulated\npayments:\n  allowSimulatedProvider: true\n',
-      ),
-    );
-  });
-
-  void it('validates the non-secret Adyen settings like the Helm chart', () => {
-    assert.doesNotThrow(loadWith('appSettings:\n  adyen.environment: test\n'));
-    assert.throws(loadWith('appSettings:\n  adyen.environment: staging\n'), /test or live/);
-    assert.throws(loadWith('appSettings:\n  adyen.environment: live\n'), /required when/);
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  adyen.environment: live\n  adyen.liveUrlPrefix: 1797a841fbb37ca7-AdyenDemo\n',
-      ),
-    );
-    assert.throws(
-      loadWith('appSettings:\n  adyen.environment: live\n  adyen.liveUrlPrefix: not a prefix\n'),
-      /live URL prefix/,
-    );
-    assert.doesNotThrow(loadWith('appSettings:\n  adyen.liveRegion: eu\n'));
-    assert.throws(loadWith('appSettings:\n  adyen.liveRegion: apse\n'), /eu, us, au, nea, or in/);
-    assert.doesNotThrow(loadWith('appSettings:\n  adyen.authorisationAdjustment: true\n'));
-    assert.throws(
-      loadWith('appSettings:\n  adyen.authorisationAdjustment: maybe\n'),
-      /true or false/,
-    );
   });
 
   void it('rejects redeploys less often than credentials rotate', () => {
@@ -935,133 +575,5 @@ void describe('config validation', () => {
         key,
       );
     }
-  });
-
-  void it('checks the SIM provider settings', () => {
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  sim.hologram.enabled: true\n  sim.hologram.orgId: "012345"\n' +
-          '  sim.sessions.fetchDays: 1\n' +
-          '  sim.stationSignal.enabled: false\n  sim.signal.alertBelowDbm: -110\n' +
-          '  sim.ocpp16.signalKeys: [SignalStrength, Vendor.Rssi]\n' +
-          '  sim.signal.goodDbm: -40\n  sim.signal.fairDbm: -140\n',
-      ),
-    );
-    assert.doesNotThrow(loadWith('appSettings:\n  sim.sessions.fetchDays: 31\n'));
-    assert.doesNotThrow(loadWith('appSettings:\n  sim.ocpp16.signalKeys: []\n'));
-    // The API key is a secret entered in the dashboard.
-    assert.throws(
-      loadWith('appSettings:\n  sim.hologram.apiKeyEnc: secret\n'),
-      /must be entered in the dashboard/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  sim.hologram.apiKey: secret\n'),
-      /must be entered in the dashboard/,
-    );
-    for (const key of ['sim.hologram.enabled', 'sim.1nce.enabled', 'sim.stationSignal.enabled']) {
-      assert.throws(loadWith(`appSettings:\n  ${key}: "true"\n`), /true or false/, key);
-    }
-    // 1NCE (v0.1.49): the switch and the client id; the client secret is entered in the dashboard.
-    assert.doesNotThrow(
-      loadWith('appSettings:\n  sim.1nce.enabled: true\n  sim.1nce.clientId: client-1.A_b\n'),
-    );
-    for (const clientId of ['"user:pass"', '"two words"', '""', '12345', `"${'x'.repeat(129)}"`]) {
-      assert.throws(
-        loadWith(`appSettings:\n  sim.1nce.clientId: ${clientId}\n`),
-        /1NCE API client id/,
-        clientId,
-      );
-    }
-    assert.throws(
-      loadWith('appSettings:\n  sim.1nce.clientSecret: secret\n'),
-      /must be entered in the dashboard/,
-    );
-    // Payment terminals (v0.1.49): the switch, environment and merchant id; the
-    // ID TECH secrets are entered in the dashboard.
-    assert.doesNotThrow(
-      loadWith(
-        'appSettings:\n  paymentTerminals.idtech.enabled: true\n  paymentTerminals.idtech.environment: production\n  paymentTerminals.idtech.merchantId: merchant_01-A\n',
-      ),
-    );
-    assert.throws(
-      loadWith('appSettings:\n  paymentTerminals.idtech.enabled: "true"\n'),
-      /true or false/,
-    );
-    for (const environment of ['live', '""', 'true']) {
-      assert.throws(
-        loadWith(`appSettings:\n  paymentTerminals.idtech.environment: ${environment}\n`),
-        /sandbox or production/,
-        environment,
-      );
-    }
-    for (const merchantId of ['"two words"', '""', '12345', `"${'m'.repeat(65)}"`]) {
-      assert.throws(
-        loadWith(`appSettings:\n  paymentTerminals.idtech.merchantId: ${merchantId}\n`),
-        /ID TECH merchant id/,
-        merchantId,
-      );
-    }
-    for (const name of ['apiKey', 'apiSecret', 'webhookSecret']) {
-      for (const key of [`paymentTerminals.idtech.${name}`, `paymentTerminals.idtech.${name}Enc`]) {
-        assert.throws(
-          loadWith(`appSettings:\n  ${key}: secret\n`),
-          /must be entered in the dashboard/,
-          key,
-        );
-      }
-    }
-    assert.throws(
-      loadWith('appSettings:\n  sim.1nce.clientSecretEnc: secret\n'),
-      /must be entered in the dashboard/,
-    );
-    assert.throws(loadWith('appSettings:\n  sim.hologram.orgId: 12345\n'), /1 to 15 digits/);
-    assert.throws(loadWith('appSettings:\n  sim.hologram.orgId: org-12\n'), /1 to 15 digits/);
-    assert.throws(loadWith('appSettings:\n  sim.hologram.orgId: ""\n'), /1 to 15 digits/);
-    assert.throws(
-      loadWith('appSettings:\n  sim.hologram.orgId: "1234567890123456"\n'),
-      /1 to 15 digits/,
-    );
-    assert.throws(loadWith('appSettings:\n  sim.sessions.fetchDays: 0\n'), /1 to 31/);
-    assert.throws(loadWith('appSettings:\n  sim.sessions.fetchDays: 32\n'), /1 to 31/);
-    assert.throws(loadWith('appSettings:\n  sim.sessions.fetchDays: 1.5\n'), /whole number/);
-    for (const key of ['sim.signal.alertBelowDbm', 'sim.signal.goodDbm', 'sim.signal.fairDbm']) {
-      assert.throws(loadWith(`appSettings:\n  ${key}: -141\n`), /-140 to -40/, key);
-      assert.throws(loadWith(`appSettings:\n  ${key}: -39\n`), /-140 to -40/, key);
-      assert.throws(loadWith(`appSettings:\n  ${key}: ""\n`), /-140 to -40/, key);
-    }
-    assert.throws(
-      loadWith('appSettings:\n  sim.signal.goodDbm: -85\n  sim.signal.fairDbm: -85\n'),
-      /sim.signal.goodDbm must be above sim.signal.fairDbm/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  sim.signal.goodDbm: -90\n  sim.signal.fairDbm: -80\n'),
-      /sim.signal.goodDbm must be above sim.signal.fairDbm/,
-    );
-    const keys = (n: number) => Array.from({ length: n }, (_, i) => `K${String(i + 1)}`);
-    assert.doesNotThrow(
-      loadWith(`appSettings:\n  sim.ocpp16.signalKeys: [${keys(20).join(', ')}]\n`),
-    );
-    assert.throws(
-      loadWith(`appSettings:\n  sim.ocpp16.signalKeys: [${keys(21).join(', ')}]\n`),
-      /at most 20/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  sim.ocpp16.signalKeys: SignalStrength\n'),
-      /OCPP 1.6 configuration key names/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  sim.ocpp16.signalKeys: [Rssi, " "]\n'),
-      /not a configuration key name/,
-    );
-    assert.throws(loadWith('appSettings:\n  sim.ocpp16.signalKeys: [Rssi, 7]\n'), /signalKeys/);
-    assert.doesNotThrow(loadWith(`appSettings:\n  sim.ocpp16.signalKeys: [${'k'.repeat(50)}]\n`));
-    assert.throws(
-      loadWith(`appSettings:\n  sim.ocpp16.signalKeys: [${'k'.repeat(51)}]\n`),
-      /longer than 50 characters/,
-    );
-    assert.throws(
-      loadWith('appSettings:\n  sim.ocpp16.signalKeys: [Rssi, Rssi]\n'),
-      /name each entry once/,
-    );
   });
 });

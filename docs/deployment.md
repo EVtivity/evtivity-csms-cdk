@@ -35,7 +35,7 @@ What happens in the App stack on every deploy that changes the database job (new
    1. `npm run migrate`
    2. creates the `evtivity_app_group` role and the application login if missing, and grants privileges, including default privileges for future tables
    3. `npm run seed:admin` (idempotent)
-   4. upserts `appSettings` plus `s3.bucket` and `s3.region` into the settings table
+   4. runs `scripts/apply-config-settings.mjs` of the migrate image with the deployment settings of `appSettings` plus `s3.bucket` and `s3.region` (see [Settings in `appSettings`](#settings-in-appsettings))
 2. CloudFormation waits for the task to exit, up to 55 minutes. A non-zero exit fails the deployment and rolls back, so services never start against a database that failed to migrate. The error names the log stream. A migration that builds an index over a large table (`CREATE INDEX CONCURRENTLY`, about 20 to 40 minutes per 100 million meter value rows) can take longer: the deployment then fails while the build goes on in the database, and the next deploy completes once the build is done.
 3. Services start or update only after the job succeeds.
 
@@ -66,7 +66,7 @@ One-time steps before the first deploy of this version to an environment that al
 
 `config/<env>.yaml` holds every setting, validated by `lib/config/schema.ts`. `config/<env>.local.yaml` (gitignored) is deep-merged on top for account ids, hosted zone ids, and personal overrides. An empty or comment-only local file is fine.
 
-Validation is strict. A misspelled key (for example `waf.enable`) fails the synth instead of being ignored. The synth also fails for credentials in `appSettings` (keys ending in `Enc` belong in the dashboard), the moved `stripe.preAuthAmountCents` and `stripe.platformFeePercent` keys (now `payments.*`), the removed AI keys (see [AI assistant settings](#ai-assistant-settings-in-appsettings)), a `company.weekStart` other than `monday` or `sunday`, an `alb.idleTimeoutSeconds` under 60, invalid `mobile.app.*` lists, availability zones outside `region`, demo data in prod, OCPP TLS without its secret, and redeploys less often than credentials rotate.
+Validation is strict. A misspelled key (for example `waf.enable`) fails the synth instead of being ignored. The synth also fails for credentials in `appSettings` (keys ending in `Enc` belong in the dashboard), the moved `stripe.preAuthAmountCents` and `stripe.platformFeePercent` keys (now `payments.*`), the names removed in earlier releases (see [Settings in `appSettings`](#settings-in-appsettings)), an `alb.idleTimeoutSeconds` under 60, invalid `mobile.app.*` lists, availability zones outside `region`, demo data in prod, OCPP TLS without its secret, and redeploys less often than credentials rotate.
 
 Common changes:
 
@@ -86,7 +86,7 @@ Common changes:
 | WAF rate limits (per IP, 5 min)                     | `waf.ocppRateLimitPer5Min`, `authRateLimitPer5Min`, `guestRateLimitPer5Min`, `adyenWebhookRateLimitPer5Min` (the Adyen and payment terminal webhooks together) |
 | Stripe webhook addresses                            | `waf.stripeWebhookIps` (seed only, see `scripts/stripe-webhook-ips.sh`)                                                                                        |
 | Rotation                                            | `rotation.*Days`, `ecs.redeployEveryDays` (must be shorter)                                                                                                    |
-| Settings table values                               | `appSettings` (non-secret keys only)                                                                                                                           |
+| Settings table values                               | `appSettings` (deployment settings only)                                                                                                                       |
 
 Aurora readers are pinned to the availability zones after the first (`vpc.availabilityZones`), so an AZ outage leaves a reader running. The writer is never pinned, because setting its AZ would replace it. Pinning a reader that already exists in another AZ replaces that reader once, with no writer failover.
 
@@ -213,7 +213,7 @@ Loads the CSMS demo dataset: sites, 2000 stations, operators, drivers, sessions,
 Demo drivers pay with simulated cards, so it also needs `payments.allowSimulatedProvider: true`.
 
 - It runs once, after the database job. Later deploys, including image updates, do not rerun it. Bump `seedDemo.revision` to run it again. The seed skips the dataset when it is already present, so a rerun mainly reapplies the steps below.
-- The seed rewrites every default setting. The job then reapplies `appSettings` and the stack settings, so the result matches a normal deploy.
+- The seed rewrites every default setting. The job then reapplies the deployment settings of `appSettings` and the stack settings, so the result matches a normal deploy.
 - The seed resets the initial admin password to the value in `evtivity/<env>/initial-admin` and forces a reset at next sign-in.
 - Demo operators (`operator1@evtivity.local` to `operator9@evtivity.local`) and the demo driver (`driver@evtivity.local`) get the password in `evtivity/<env>/demo-password`, not the seed's built-in passwords. Operators must change it at first sign-in. The driver portal has no forced reset.
 - The css service starts only `seedDemo.stationLimit` demo stations (default 50). Security profile 3 stations stay disabled. Security profile 2 stations stay disabled unless `ocppTls.enabled`.
@@ -275,65 +275,21 @@ overrides:
 
 dev and qa need no reason.
 
-### Payment settings in `appSettings`
+### Settings in `appSettings`
 
-These keys are optional. Leave one out to keep the value set in Settings > Payment.
+The database job writes only deployment settings from `appSettings`:
 
-| Key                           | Values                                                                            |
-| ----------------------------- | --------------------------------------------------------------------------------- |
-| `payments.preAuthAmountCents` | Default pre-authorization amount, whole cents from 1 to 1000000                   |
-| `payments.platformFeePercent` | Default platform fee, 0 to 100                                                    |
-| `simulated.resultMode`        | Test provider result mode: `sync` or `async` (results confirmed later by webhook) |
-| `simulated.asyncDelaySeconds` | Test provider delay of async results, whole seconds from 0 to 3600                |
-| `simulated.randomFailureRate` | Test provider failure rate of cards without a scenario, 0 to 1                    |
+| Group          | Keys                                                                                                 |
+| -------------- | ---------------------------------------------------------------------------------------------------- |
+| Mobile app     | `mobile.*` (see below)                                                                               |
+| Network limits | `notifications.webhookAllowedPrivateHosts`, `guest.startsPerIpPerHour`, `guest.declinesPerIpPerHour` |
+| Update check   | `system.updateCheckEnabled`                                                                          |
 
-`stripe.preAuthAmountCents` and `stripe.platformFeePercent` moved to `payments.*`. The synth rejects the old names. The upgrade copies the stored values to the new settings.
+The stack adds `s3.bucket` and `s3.region`. Credentials (keys ending in `Enc`) are refused here: enter them in the dashboard. A rerun with the same values changes no row, and the CSMS System Information dialog shows the last run under Deployment Values.
 
-### AI assistant settings in `appSettings`
+Every other setting is set in the CSMS Settings, and the database is its only home: the company details, the security policy (required MFA, passwords, sessions), OCPP timing and data plans, payments, AI, SIM providers, payment terminals, notifications and every feature switch. Each has a default from the migrations, and a dashboard edit survives every deploy. A key for one of them in `appSettings` is accepted but ignored: the synth prints `Warning: Ignored N appSettings set in the config: <keys>` (key names only), the stack leaves it out of `SETTINGS_JSON`, and the config refuses it from v0.2.0. Values earlier deploys wrote stay in the database.
 
-These keys are optional. Leave one out to keep the value set in the dashboard. Provider API keys are not config values: enter them in the dashboard, one per provider (`ai.<provider>.apiKeyEnc`).
-
-| Key                                        | Values                                                                                      |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `chatbotAi.provider`, `supportAi.provider` | `anthropic`, `openai`, `gemini`, `deepseek`, or empty                                       |
-| `chatbotAi.effort`, `supportAi.effort`     | `low`, `medium`, or `high`                                                                  |
-| `supportAi.tone`                           | `professional`, `friendly`, or `formal`                                                     |
-| `ai.<provider>.baseUrl`                    | Empty for the official endpoint, or an `https` URL without credentials, query, or fragment  |
-| `ai.rateLimit.userPerMinute`               | Whole number from 1 to 1000                                                                 |
-| `ai.rateLimit.sitePerMinute`               | Whole number from 1 to 100000                                                               |
-| `ai.budget.userDailyTokens`                | Whole number from 0 to 10000000000 (0 means no limit)                                       |
-| `ai.maxToolCallsPerTurn`                   | Whole number from 1 to 100                                                                  |
-| `ai.conversationRetentionDays`             | Whole number of days from 1 to 3650                                                         |
-| `ai.attachments.maxBytes`                  | Whole number of bytes from 1 to 33554432 (32 MiB)                                           |
-| `ai.attachments.maxPerMessage`             | Whole number from 1 to 20                                                                   |
-| `opsAi.enabled`                            | Operations AI for automatic insights and AI workers: `true` or `false`                      |
-| `opsAi.provider`                           | `anthropic`, `openai`, `gemini`, `deepseek`, or empty                                       |
-| `opsAi.model`, `opsAi.systemPrompt`        | Text. Empty uses the provider's router model and the built-in prompt                        |
-| `opsAi.effort`                             | `low`, `medium`, or `high`                                                                  |
-| `aiInsights.<subject>.enabled`             | `true` or `false` for `station`, `session`, and `authorization`                             |
-| `aiInsights.debounceSeconds`               | Whole number of seconds from 0 to 3600                                                      |
-| `aiInsights.cooldownMinutes`               | Whole number of minutes from 1 to 10080                                                     |
-| `aiInsights.siteIncidentThreshold`         | Whole number of stations from 2 to 1000                                                     |
-| `aiInsights.maxPerSitePerDay`              | Whole number from 1 to 10000                                                                |
-| `aiInsights.primaryLanguage`               | `en`, `de`, `es`, `zh`, or `zh-TW`                                                          |
-| `aiInsights.retentionDays`                 | Whole number of days from 1 to 3650                                                         |
-| `aiWorkers.<job>.enabled`                  | `true` or `false` for `networkSummary`, `stuckSessions`, and `tariffAnomalies`              |
-| `aiWorkers.stuckSessions.idleMinutes`      | Whole number of minutes from 15 to 1440                                                     |
-| `aiWorkers.stuckSessions.useModel`         | `true` or `false`                                                                           |
-| `aiWorkers.proposalTtlHours`               | Whole number of hours from 1 to 168                                                         |
-| `ai.mcp.enabled`                           | `true` or `false`                                                                           |
-| `ai.mcp.rateLimitPerMinute`                | Whole number from 1 to 10000                                                                |
-| `ai.mcp.dailyCallsPerKey`                  | Whole number from 1 to 10000000                                                             |
-| `ai.mcp.allowWrites`                       | `true` or `false`: MCP write tools run under the API key's own permissions (off: read only) |
-| `ai.mcp.allowedOrigins`                    | List of at most 50 origins, `scheme://host[:port]` with `http` or `https` and no path       |
-| `ai.budget.companyMonthlyTokens`           | Whole number from 0 to 1000000000000 (0 means no limit)                                     |
-| `ai.budget.siteMonthlyTokens`              | Whole number from 0 to 1000000000000 (0 means no limit)                                     |
-| `ai.budget.siteDailyTokens`                | Whole number from 0 to 10000000000 (0 means no limit)                                       |
-| `ai.budget.warnPercent`                    | Whole number from 1 to 100                                                                  |
-
-The synth rejects the removed keys `chatbotAi.temperature`, `chatbotAi.topP`, `chatbotAi.topK` and the same `supportAi.*` keys (set `<surface>.effort` instead), and `chatbotAi.apiKey` and `supportAi.apiKey` (one key per provider, entered in the dashboard).
-
-AI assistant uploads land in the app bucket under `ai-uploads/quarantine/` until the API has checked them. A lifecycle rule on that prefix deletes objects, noncurrent versions, and incomplete multipart uploads after one day. The app bucket CORS allows `POST` for the presigned POST uploads.
+Names removed in earlier releases still fail the synth: the data retention keys, `stripe.currency` and `pricing.currency`, `stripe.preAuthAmountCents` and `stripe.platformFeePercent`, the AI sampling keys, `ai.mcp.proposalTtlMinutes`, the per-surface API keys and the SIM and payment terminal secrets.
 
 ### Mobile app builds in `appSettings`
 
@@ -351,35 +307,6 @@ appSettings:
 ```
 
 The synth applies the same rules as the CSMS validators and the Helm chart.
-
-### SIM provider settings in `appSettings`
-
-SIM providers and the station signal read are off on a fresh install: nothing calls a SIM provider or reads a station until a switch is on. Leave a key out to keep the value set in Settings > Integrations > SIM Providers. The Hologram API key and the 1NCE client secret are secrets entered in the dashboard: the synth fails on `sim.hologram.apiKeyEnc`, `sim.hologram.apiKey`, `sim.1nce.clientSecretEnc` and `sim.1nce.clientSecret`.
-
-| Key                                        | Values                                                                                        |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `sim.hologram.enabled`                     | `true` or `false`                                                                             |
-| `sim.hologram.orgId`                       | Hologram organization id, a quoted string of 1 to 15 digits                                   |
-| `sim.1nce.enabled`                         | `true` or `false`                                                                             |
-| `sim.1nce.clientId`                        | 1NCE Management API client id, 1 to 128 printable characters without a space or colon         |
-| `sim.sessions.retentionDays`               | Whole number from 7 to 730 (90 on a fresh install)                                            |
-| `sim.sessions.fetchDays`                   | Whole number from 1 to 31, the default period of a Refresh (7 on a fresh install)             |
-| `sim.stationSignal.enabled`                | `true` or `false`                                                                             |
-| `sim.signal.alertBelowDbm`                 | Low signal alert threshold, whole number from -140 to -40 (off on a fresh install)            |
-| `sim.ocpp16.signalKeys`                    | List of OCPP 1.6 configuration key names, at most 20, each at most 50 characters, listed once |
-| `sim.signal.goodDbm`, `sim.signal.fairDbm` | Whole numbers from -140 to -40, good above fair (-65 and -85 on a fresh install)              |
-
-### Payment terminal settings in `appSettings`
-
-The ID TECH payment terminal provider is off on a fresh install. Leave a key out to keep the value set in Settings > Integrations > Payment Terminals. The ID TECH API key, API secret and webhook secret are entered in the dashboard: the synth fails on `paymentTerminals.idtech.apiKey`, `apiSecret`, `webhookSecret` and their `Enc` names.
-
-| Key                                   | Values                                                                       |
-| ------------------------------------- | ---------------------------------------------------------------------------- |
-| `paymentTerminals.idtech.enabled`     | `true` or `false`                                                            |
-| `paymentTerminals.idtech.environment` | `sandbox` or `production` (`sandbox` on a fresh install)                     |
-| `paymentTerminals.idtech.merchantId`  | ID TECH merchant id, a quoted string of 1 to 64 letters, numbers, `_` or `-` |
-
-The synth applies the same rules as the CSMS settings route and the Helm chart.
 
 ### Storage image origins
 

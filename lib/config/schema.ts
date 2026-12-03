@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { z } from 'zod';
+import { deploymentAppSettings } from './setting-ownership.js';
 
 // The CSMS runs in one currency with two minor units; mirrors
 // SUPPORTED_CURRENCIES in the CSMS repo (packages/lib/src/currency.ts).
@@ -928,16 +929,6 @@ export const configSchema = z
             'removed: data retention is set in the CSMS under Settings > Data Retention, not in appSettings',
         });
       }
-      if (key === 'company.taxId' || key === 'company.taxIdLabel') {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['appSettings', key],
-          message:
-            key === 'company.taxId'
-              ? 'removed: set company.vatId or company.taxNumber'
-              : 'removed: set company.vatIdLabel or company.taxNumberLabel',
-        });
-      }
       if (key === 'stripe.currency' || key === 'pricing.currency') {
         ctx.addIssue({
           code: 'custom',
@@ -999,7 +990,10 @@ export const configSchema = z
         });
       }
     }
-    for (const [key, value] of Object.entries(c.appSettings)) {
+    // Only deployment settings reach the database (setting-ownership.ts): the checks
+    // below see them alone, and every other key is ignored with a synth warning.
+    const deployed = deploymentAppSettings(c.appSettings);
+    for (const [key, value] of Object.entries(deployed)) {
       if (LIST_SETTING_KEYS.has(key)) {
         const rule = LIST_SETTING_RULES[key];
         if (rule == null) continue;
@@ -1037,7 +1031,7 @@ export const configSchema = z
         });
       }
     }
-    const currency = c.appSettings['company.currency'];
+    const currency = deployed['company.currency'];
     if (currency != null && !SUPPORTED_CURRENCIES.includes(String(currency))) {
       ctx.addIssue({
         code: 'custom',
@@ -1046,7 +1040,7 @@ export const configSchema = z
       });
     }
     // The first day of a report week (Settings > Company), the values the API accepts.
-    const weekStart = c.appSettings['company.weekStart'];
+    const weekStart = deployed['company.weekStart'];
     if (weekStart != null && weekStart !== 'monday' && weekStart !== 'sunday') {
       ctx.addIssue({
         code: 'custom',
@@ -1057,7 +1051,7 @@ export const configSchema = z
     // The distance unit and language new drivers start with (Settings > Company), the values the
     // API accepts (`@evtivity/lib/driver-defaults` and `languages`, copied because the CDK cannot
     // import them).
-    const distanceUnit = c.appSettings['system.distanceUnit'];
+    const distanceUnit = deployed['system.distanceUnit'];
     if (
       distanceUnit != null &&
       (typeof distanceUnit !== 'string' || !['miles', 'km'].includes(distanceUnit))
@@ -1068,7 +1062,7 @@ export const configSchema = z
         message: `unsupported distance unit ${String(distanceUnit)}: use miles or km`,
       });
     }
-    const driverLanguage = c.appSettings['system.driverLanguage'];
+    const driverLanguage = deployed['system.driverLanguage'];
     if (
       driverLanguage != null &&
       (typeof driverLanguage !== 'string' ||
@@ -1082,7 +1076,7 @@ export const configSchema = z
     }
     // The default station display language, checked like the Helm chart: empty keeps the
     // dashboard value, anything else must be a display language the CSMS has.
-    const stationLanguage = c.appSettings['stationMessage.language'];
+    const stationLanguage = deployed['stationMessage.language'];
     if (
       stationLanguage != null &&
       stationLanguage !== '' &&
@@ -1202,7 +1196,7 @@ export const configSchema = z
         message: 'required with seedDemo.enabled: demo drivers pay with simulated cards',
       });
     }
-    const paymentProvider = c.appSettings['payments.provider'];
+    const paymentProvider = deployed['payments.provider'];
     const paymentProviders = c.payments.allowSimulatedProvider
       ? ['none', 'stripe', 'simulated']
       : ['none', 'stripe'];
@@ -1226,7 +1220,7 @@ export const configSchema = z
     // Provider-neutral payment and test provider settings, validated like the Helm chart
     // and the dashboard (PUT /v1/settings/payments).
     const numberIssue = (key: string, min: number, max: number, integer: boolean): void => {
-      const value = c.appSettings[key];
+      const value = deployed[key];
       if (value == null) return;
       if (
         typeof value !== 'number' ||
@@ -1283,7 +1277,7 @@ export const configSchema = z
     numberIssue('ai.rateLimit.driverPerMinute', 1, 1000, true);
     // Invoice payment information (v0.1.47), validated like the Helm chart and the API
     // (`@evtivity/lib/invoice-payment`, copied because the CDK cannot import it).
-    const iban = c.appSettings['company.iban'];
+    const iban = deployed['company.iban'];
     if (iban != null && iban !== '' && (typeof iban !== 'string' || !isValidIban(iban))) {
       ctx.addIssue({
         code: 'custom',
@@ -1291,7 +1285,7 @@ export const configSchema = z
         message: 'use a valid IBAN without spaces in upper case (ISO 13616 checksum), or ""',
       });
     }
-    const bic = c.appSettings['company.bic'];
+    const bic = deployed['company.bic'];
     if (bic != null && bic !== '' && (typeof bic !== 'string' || !BIC_FORMAT.test(bic))) {
       ctx.addIssue({
         code: 'custom',
@@ -1303,7 +1297,7 @@ export const configSchema = z
       ['company.bankAccountHolder', 70],
       ['company.bankName', 100],
     ] as const) {
-      const value = c.appSettings[key];
+      const value = deployed[key];
       if (
         value != null &&
         (typeof value !== 'string' || CONTROL_CHARACTERS.test(value) || value.trim().length > max)
@@ -1319,7 +1313,7 @@ export const configSchema = z
     // (`@evtivity/lib/invoice-seller`, copied because the CDK cannot import it): the VAT ID
     // without spaces in upper case, country prefix first; the tax number one line of at most
     // 32 characters; each label one line of at most 40 characters.
-    const vatId = c.appSettings['company.vatId'];
+    const vatId = deployed['company.vatId'];
     if (
       vatId != null &&
       vatId !== '' &&
@@ -1332,7 +1326,7 @@ export const configSchema = z
           'use a VAT ID without spaces in upper case, country prefix first (two letters, then 2 to 14 letters, digits, + or *), or ""',
       });
     }
-    const taxNumber = c.appSettings['company.taxNumber'];
+    const taxNumber = deployed['company.taxNumber'];
     if (
       taxNumber != null &&
       (typeof taxNumber !== 'string' ||
@@ -1346,7 +1340,7 @@ export const configSchema = z
       });
     }
     for (const labelKey of ['company.vatIdLabel', 'company.taxNumberLabel']) {
-      const label = c.appSettings[labelKey];
+      const label = deployed[labelKey];
       if (
         label != null &&
         (typeof label !== 'string' || CONTROL_CHARACTERS.test(label) || label.trim().length > 40)
@@ -1360,7 +1354,7 @@ export const configSchema = z
     }
     // Payment QR code for invoices without an EPC QR code (v0.1.53): plain text or an https://
     // URL template, one line of at most 300 characters; any other URL scheme is refused.
-    const qrFallback = c.appSettings['invoice.paymentQrFallback'];
+    const qrFallback = deployed['invoice.paymentQrFallback'];
     if (qrFallback != null) {
       if (
         typeof qrFallback !== 'string' ||
@@ -1396,7 +1390,7 @@ export const configSchema = z
       'system.updateCheckEnabled',
       'stationUnits.enabled',
     ]) {
-      const value = c.appSettings[key];
+      const value = deployed[key];
       if (value != null && typeof value !== 'boolean') {
         ctx.addIssue({ code: 'custom', path: ['appSettings', key], message: 'use true or false' });
       }
@@ -1416,7 +1410,7 @@ export const configSchema = z
       'security.password.requireNumber',
       'security.password.requireSymbol',
     ]) {
-      const value = c.appSettings[key];
+      const value = deployed[key];
       if (value != null && typeof value !== 'boolean') {
         ctx.addIssue({ code: 'custom', path: ['appSettings', key], message: 'use true or false' });
       }
@@ -1429,12 +1423,12 @@ export const configSchema = z
     numberIssue(SIM_SIGNAL_GOOD_DBM_KEY, -140, -40, true);
     numberIssue(SIM_SIGNAL_FAIR_DBM_KEY, -140, -40, true);
     for (const key of ['sim.hologram.enabled', 'sim.1nce.enabled', 'sim.stationSignal.enabled']) {
-      const value = c.appSettings[key];
+      const value = deployed[key];
       if (value != null && typeof value !== 'boolean') {
         ctx.addIssue({ code: 'custom', path: ['appSettings', key], message: 'use true or false' });
       }
     }
-    const simOrgId = c.appSettings[SIM_HOLOGRAM_ORG_ID_KEY];
+    const simOrgId = deployed[SIM_HOLOGRAM_ORG_ID_KEY];
     if (
       simOrgId != null &&
       (typeof simOrgId !== 'string' || !SIM_HOLOGRAM_ORG_ID_PATTERN.test(simOrgId))
@@ -1445,7 +1439,7 @@ export const configSchema = z
         message: 'use the Hologram organization id as a quoted string of 1 to 15 digits',
       });
     }
-    const oneNceClientId = c.appSettings[SIM_ONENCE_CLIENT_ID_KEY];
+    const oneNceClientId = deployed[SIM_ONENCE_CLIENT_ID_KEY];
     if (
       oneNceClientId != null &&
       (typeof oneNceClientId !== 'string' || !SIM_ONENCE_CLIENT_ID_PATTERN.test(oneNceClientId))
@@ -1459,7 +1453,7 @@ export const configSchema = z
     }
     // Payment terminals (v0.1.49), validated like the Helm chart and
     // PUT /v1/settings/payment-terminals.
-    const idtechEnabled = c.appSettings[IDTECH_ENABLED_KEY];
+    const idtechEnabled = deployed[IDTECH_ENABLED_KEY];
     if (idtechEnabled != null && typeof idtechEnabled !== 'boolean') {
       ctx.addIssue({
         code: 'custom',
@@ -1467,7 +1461,7 @@ export const configSchema = z
         message: 'use true or false',
       });
     }
-    const idtechEnvironment = c.appSettings[IDTECH_ENVIRONMENT_KEY];
+    const idtechEnvironment = deployed[IDTECH_ENVIRONMENT_KEY];
     if (
       idtechEnvironment != null &&
       (typeof idtechEnvironment !== 'string' || !IDTECH_ENVIRONMENTS.includes(idtechEnvironment))
@@ -1478,7 +1472,7 @@ export const configSchema = z
         message: 'use sandbox or production',
       });
     }
-    const idtechMerchantId = c.appSettings[IDTECH_MERCHANT_ID_KEY];
+    const idtechMerchantId = deployed[IDTECH_MERCHANT_ID_KEY];
     if (
       idtechMerchantId != null &&
       (typeof idtechMerchantId !== 'string' || !IDTECH_MERCHANT_ID_PATTERN.test(idtechMerchantId))
@@ -1490,8 +1484,8 @@ export const configSchema = z
           'use the ID TECH merchant id as a quoted string of 1 to 64 letters, numbers, _ or -',
       });
     }
-    const goodDbm = c.appSettings[SIM_SIGNAL_GOOD_DBM_KEY];
-    const fairDbm = c.appSettings[SIM_SIGNAL_FAIR_DBM_KEY];
+    const goodDbm = deployed[SIM_SIGNAL_GOOD_DBM_KEY];
+    const fairDbm = deployed[SIM_SIGNAL_FAIR_DBM_KEY];
     if (typeof goodDbm === 'number' && typeof fairDbm === 'number' && goodDbm <= fairDbm) {
       ctx.addIssue({
         code: 'custom',
@@ -1506,14 +1500,14 @@ export const configSchema = z
       MFA_PASSKEY_LOGIN_ENABLED_KEY,
       MFA_REQUIRE_DRIVERS_KEY,
     ]) {
-      const value = c.appSettings[key];
+      const value = deployed[key];
       if (value != null && typeof value !== 'boolean') {
         ctx.addIssue({ code: 'custom', path: ['appSettings', key], message: 'use true or false' });
       }
     }
     if (
-      c.appSettings[MFA_PASSKEY_LOGIN_ENABLED_KEY] === true &&
-      c.appSettings[MFA_WEBAUTHN_ENABLED_KEY] === false
+      deployed[MFA_PASSKEY_LOGIN_ENABLED_KEY] === true &&
+      deployed[MFA_WEBAUTHN_ENABLED_KEY] === false
     ) {
       ctx.addIssue({
         code: 'custom',
@@ -1563,7 +1557,7 @@ export const configSchema = z
     }
     // Required MFA at operator sign-in (v0.1.48): off, all, or roles with at least one role in
     // security.mfa.requiredRoles (list entries are checked with the other lists).
-    const mfaRequired = c.appSettings[MFA_REQUIRED_KEY];
+    const mfaRequired = deployed[MFA_REQUIRED_KEY];
     if (
       mfaRequired != null &&
       (typeof mfaRequired !== 'string' || !MFA_REQUIRED_MODES.includes(mfaRequired))
@@ -1574,7 +1568,7 @@ export const configSchema = z
         message: `use ${MFA_REQUIRED_MODES.join(', ')}`,
       });
     }
-    const mfaRequiredRoles = c.appSettings[MFA_REQUIRED_ROLES_KEY];
+    const mfaRequiredRoles = deployed[MFA_REQUIRED_ROLES_KEY];
     if (
       mfaRequired === 'roles' &&
       !(Array.isArray(mfaRequiredRoles) && mfaRequiredRoles.length > 0)
@@ -1589,8 +1583,8 @@ export const configSchema = z
     // false count: a key left out keeps the dashboard value, which may be on.
     if (
       (mfaRequired === 'all' || mfaRequired === 'roles') &&
-      c.appSettings[MFA_EMAIL_ENABLED_KEY] === false &&
-      c.appSettings[MFA_TOTP_ENABLED_KEY] === false
+      deployed[MFA_EMAIL_ENABLED_KEY] === false &&
+      deployed[MFA_TOTP_ENABLED_KEY] === false
     ) {
       ctx.addIssue({
         code: 'custom',
@@ -1599,9 +1593,9 @@ export const configSchema = z
       });
     }
     if (
-      c.appSettings[MFA_REQUIRE_DRIVERS_KEY] === true &&
-      c.appSettings[MFA_EMAIL_ENABLED_KEY] === false &&
-      c.appSettings[MFA_TOTP_ENABLED_KEY] === false
+      deployed[MFA_REQUIRE_DRIVERS_KEY] === true &&
+      deployed[MFA_EMAIL_ENABLED_KEY] === false &&
+      deployed[MFA_TOTP_ENABLED_KEY] === false
     ) {
       ctx.addIssue({
         code: 'custom',
@@ -1610,7 +1604,7 @@ export const configSchema = z
       });
     }
     for (const key of AI_BOOLEAN_KEYS) {
-      const value = c.appSettings[key];
+      const value = deployed[key];
       if (value != null && typeof value !== 'boolean') {
         ctx.addIssue({ code: 'custom', path: ['appSettings', key], message: 'use true or false' });
       }
@@ -1621,12 +1615,12 @@ export const configSchema = z
       'driverAi.model',
       'driverAi.systemPrompt',
     ]) {
-      const value = c.appSettings[key];
+      const value = deployed[key];
       if (value != null && typeof value !== 'string') {
         ctx.addIssue({ code: 'custom', path: ['appSettings', key], message: 'use a string' });
       }
     }
-    const insightLanguage = c.appSettings['aiInsights.primaryLanguage'];
+    const insightLanguage = deployed['aiInsights.primaryLanguage'];
     if (insightLanguage != null && !AI_LANGUAGES.includes(String(insightLanguage))) {
       ctx.addIssue({
         code: 'custom',
@@ -1634,7 +1628,7 @@ export const configSchema = z
         message: `use ${AI_LANGUAGES.join(', ')}`,
       });
     }
-    const supportTone = c.appSettings['supportAi.tone'];
+    const supportTone = deployed['supportAi.tone'];
     if (supportTone != null && !AI_SUPPORT_TONES.includes(String(supportTone))) {
       ctx.addIssue({
         code: 'custom',
@@ -1643,7 +1637,7 @@ export const configSchema = z
       });
     }
     for (const surface of ['chatbotAi', 'supportAi', 'opsAi', 'driverAi']) {
-      const effort = c.appSettings[`${surface}.effort`];
+      const effort = deployed[`${surface}.effort`];
       if (effort != null && !AI_EFFORTS.includes(String(effort))) {
         ctx.addIssue({
           code: 'custom',
@@ -1651,7 +1645,7 @@ export const configSchema = z
           message: `use ${AI_EFFORTS.join(', ')}`,
         });
       }
-      const provider = c.appSettings[`${surface}.provider`];
+      const provider = deployed[`${surface}.provider`];
       if (provider != null && provider !== '' && !AI_PROVIDERS.includes(String(provider))) {
         ctx.addIssue({
           code: 'custom',
@@ -1662,7 +1656,7 @@ export const configSchema = z
     }
     for (const provider of AI_PROVIDERS) {
       const key = `ai.${provider}.baseUrl`;
-      const baseUrl = c.appSettings[key];
+      const baseUrl = deployed[key];
       if (baseUrl == null || baseUrl === '') continue;
       // The API sends the provider key to this address.
       const url = typeof baseUrl === 'string' ? URL.parse(baseUrl) : null;
@@ -1682,7 +1676,7 @@ export const configSchema = z
         });
       }
     }
-    const simulatedResultMode = c.appSettings['simulated.resultMode'];
+    const simulatedResultMode = deployed['simulated.resultMode'];
     if (
       simulatedResultMode != null &&
       simulatedResultMode !== 'sync' &&
@@ -1698,11 +1692,11 @@ export const configSchema = z
     const adyenIssue = (key: string, message: string): void => {
       ctx.addIssue({ code: 'custom', path: ['appSettings', key], message });
     };
-    const adyenEnvironment = c.appSettings['adyen.environment'];
+    const adyenEnvironment = deployed['adyen.environment'];
     if (adyenEnvironment != null && !['test', 'live'].includes(String(adyenEnvironment))) {
       adyenIssue('adyen.environment', 'use test or live');
     }
-    const adyenLiveUrlPrefix = c.appSettings['adyen.liveUrlPrefix'];
+    const adyenLiveUrlPrefix = deployed['adyen.liveUrlPrefix'];
     if (adyenEnvironment === 'live' && (adyenLiveUrlPrefix == null || adyenLiveUrlPrefix === '')) {
       adyenIssue('adyen.liveUrlPrefix', 'required when adyen.environment is live');
     }
@@ -1716,14 +1710,14 @@ export const configSchema = z
         'not an Adyen live URL prefix, for example 1797a841fbb37ca7-AdyenDemo',
       );
     }
-    const adyenLiveRegion = c.appSettings['adyen.liveRegion'];
+    const adyenLiveRegion = deployed['adyen.liveRegion'];
     if (
       adyenLiveRegion != null &&
       !['eu', 'us', 'au', 'nea', 'in'].includes(String(adyenLiveRegion))
     ) {
       adyenIssue('adyen.liveRegion', 'use eu, us, au, nea, or in');
     }
-    const adyenAdjustment = c.appSettings['adyen.authorisationAdjustment'];
+    const adyenAdjustment = deployed['adyen.authorisationAdjustment'];
     if (adyenAdjustment != null && typeof adyenAdjustment !== 'boolean') {
       adyenIssue('adyen.authorisationAdjustment', 'use true or false');
     }

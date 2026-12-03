@@ -1,7 +1,7 @@
 // Copyright (c) 2024-2026 EVtivity. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// AI assistant: settings validation (TC-AI-C-04), the upload quarantine
+// AI assistant: the removed setting names (TC-AI-C-04), the upload quarantine
 // lifecycle rule, and an ALB idle timeout that outlasts the SSE heartbeat.
 
 import assert from 'node:assert/strict';
@@ -58,59 +58,6 @@ void describe('AI assistant settings', () => {
     assert.throws(setting('supportAi.apiKey', 'abc'), /ai\.<provider>\.apiKeyEnc/);
     assert.throws(setting('ai.deepseek.apiKeyEnc', 'abc'), /entered in the dashboard/);
     assert.throws(setting('chatbotAi.apiKeyEnc', 'abc'), /entered in the dashboard/);
-  });
-
-  void it('validates effort and provider', () => {
-    for (const surface of ['chatbotAi', 'supportAi']) {
-      for (const effort of ['low', 'medium', 'high']) {
-        assert.doesNotThrow(setting(`${surface}.effort`, effort));
-      }
-      assert.throws(setting(`${surface}.effort`, 'max'), /use low, medium, high/);
-      for (const provider of ['anthropic', 'openai', 'gemini', 'deepseek', '""']) {
-        assert.doesNotThrow(setting(`${surface}.provider`, provider));
-      }
-      assert.throws(setting(`${surface}.provider`, 'mistral'), /unsupported AI provider mistral/);
-    }
-  });
-
-  void it('accepts only an empty or https base URL without credentials', () => {
-    for (const provider of ['anthropic', 'openai', 'gemini', 'deepseek']) {
-      const key = `ai.${provider}.baseUrl`;
-      assert.doesNotThrow(setting(key, '""'));
-      assert.doesNotThrow(setting(key, 'https://api.example.com/v1'));
-      assert.throws(setting(key, 'http://api.example.com'), /https URL without credentials/);
-      assert.throws(setting(key, 'https://user:pw@api.example.com'), /without credentials/);
-      assert.throws(setting(key, 'https://api.example.com/v1?key=x'), /query, or fragment/);
-      assert.throws(setting(key, 'https://api.example.com/v1#x'), /query, or fragment/);
-      assert.throws(setting(key, 'not a url'), /https URL/);
-      assert.throws(setting(key, '42'), /https URL/);
-    }
-  });
-
-  void it('validates the limits as whole numbers in the API ranges', () => {
-    const ranges: [string, number, number][] = [
-      ['ai.rateLimit.userPerMinute', 1, 1000],
-      ['ai.rateLimit.sitePerMinute', 1, 100_000],
-      ['ai.budget.userDailyTokens', 0, 10_000_000_000],
-      ['ai.maxToolCallsPerTurn', 1, 100],
-      ['ai.attachments.maxBytes', 1, 33_554_432],
-      ['ai.attachments.maxPerMessage', 1, 20],
-    ];
-    for (const [key, min, max] of ranges) {
-      assert.doesNotThrow(setting(key, String(min)));
-      assert.doesNotThrow(setting(key, String(max)));
-      assert.throws(setting(key, String(min - 1)), /whole number/);
-      assert.throws(setting(key, String(max + 1)), /whole number/);
-      assert.throws(setting(key, '2.5'), /whole number/);
-      assert.throws(setting(key, '"10"'), /whole number/);
-    }
-  });
-
-  void it('validates the support tone', () => {
-    for (const tone of ['professional', 'friendly', 'formal']) {
-      assert.doesNotThrow(setting('supportAi.tone', tone));
-    }
-    assert.throws(setting('supportAi.tone', 'casual'), /use professional, friendly, formal/);
   });
 });
 
@@ -183,122 +130,14 @@ function synthesizedSettings(config: Config): Record<string, unknown> {
 }
 
 void describe('AI operations, insight, worker, MCP and budget settings', () => {
-  void it('synthesizes every new key into the database job settings', () => {
+  // AI settings are set in the CSMS Settings: the database job leaves them out, so a
+  // dashboard edit survives the next deploy.
+  void it('leaves the AI settings out of the database job settings', () => {
     const config = loadWith(`appSettings: ${JSON.stringify(NEW_AI_SETTINGS)}\n`)() as Config;
     const settings = synthesizedSettings(config);
-    for (const [key, value] of Object.entries(NEW_AI_SETTINGS)) {
-      assert.deepEqual(settings[key], value, key);
+    for (const key of Object.keys(NEW_AI_SETTINGS)) {
+      assert.equal(key in settings, false, key);
     }
-  });
-
-  void it('validates the new limits as whole numbers in the API ranges', () => {
-    const ranges: [string, number, number][] = [
-      ['ai.budget.companyMonthlyTokens', 0, 1_000_000_000_000],
-      ['ai.budget.siteMonthlyTokens', 0, 1_000_000_000_000],
-      ['ai.budget.siteDailyTokens', 0, 10_000_000_000],
-      ['ai.budget.warnPercent', 1, 100],
-      ['ai.mcp.rateLimitPerMinute', 1, 10_000],
-      ['ai.mcp.dailyCallsPerKey', 1, 10_000_000],
-      ['aiInsights.debounceSeconds', 0, 3600],
-      ['aiInsights.cooldownMinutes', 1, 10_080],
-      ['aiInsights.siteIncidentThreshold', 2, 1000],
-      ['aiInsights.maxPerSitePerDay', 1, 10_000],
-      ['aiInsights.expireAfterDays', 1, 365],
-      ['aiWorkers.stuckSessions.idleMinutes', 15, 1440],
-      ['aiWorkers.stuckSessions.offlineEndAfterHours', 1, 720],
-      ['aiWorkers.proposalTtlHours', 1, 168],
-      ['driverAi.maxCasesPerDriverPerDay', 1, 100],
-      ['driverAi.feedbackTimeoutHours', 1, 168],
-      ['ai.budget.driverDailyTokens', 0, 10_000_000_000],
-      ['ai.rateLimit.driverPerMinute', 1, 1000],
-    ];
-    for (const [key, min, max] of ranges) {
-      assert.doesNotThrow(setting(key, String(min)), key);
-      assert.doesNotThrow(setting(key, String(max)), key);
-      assert.throws(setting(key, String(min - 1)), /whole number/, key);
-      assert.throws(setting(key, String(max + 1)), /whole number/, key);
-      assert.throws(setting(key, '2.5'), /whole number/, key);
-      assert.throws(setting(key, '"10"'), /whole number/, key);
-    }
-  });
-
-  void it('accepts only booleans for the switches', () => {
-    for (const key of [
-      'opsAi.enabled',
-      'aiInsights.station.enabled',
-      'aiInsights.session.enabled',
-      'aiInsights.authorization.enabled',
-      'aiWorkers.networkSummary.enabled',
-      'aiWorkers.stuckSessions.enabled',
-      'aiWorkers.stuckSessions.useModel',
-      'aiWorkers.tariffAnomalies.enabled',
-      'ai.mcp.enabled',
-      'ai.mcp.allowWrites',
-      'driverAi.enabled',
-      'aiInsights.reservation.enabled',
-    ]) {
-      assert.doesNotThrow(setting(key, 'true'), key);
-      assert.doesNotThrow(setting(key, 'false'), key);
-      assert.throws(setting(key, '"true"'), /use true or false/, key);
-      assert.throws(setting(key, '1'), /use true or false/, key);
-    }
-  });
-
-  void it('validates the operations AI provider, effort, model and prompt', () => {
-    for (const provider of ['anthropic', 'openai', 'gemini', 'deepseek', '""']) {
-      assert.doesNotThrow(setting('opsAi.provider', provider));
-    }
-    assert.throws(setting('opsAi.provider', 'mistral'), /unsupported AI provider mistral/);
-    for (const effort of ['low', 'medium', 'high']) {
-      assert.doesNotThrow(setting('opsAi.effort', effort));
-    }
-    assert.throws(setting('opsAi.effort', 'max'), /use low, medium, high/);
-    assert.doesNotThrow(setting('opsAi.model', '""'));
-    assert.throws(setting('opsAi.model', '42'), /use a string/);
-    assert.throws(setting('opsAi.systemPrompt', 'true'), /use a string/);
-  });
-
-  void it('TC-CFG-06 validates the driver support AI provider, effort, model and prompt', () => {
-    for (const provider of ['anthropic', 'openai', 'gemini', 'deepseek', '""']) {
-      assert.doesNotThrow(setting('driverAi.provider', provider));
-    }
-    assert.throws(setting('driverAi.provider', 'mistral'), /unsupported AI provider mistral/);
-    for (const effort of ['low', 'medium', 'high']) {
-      assert.doesNotThrow(setting('driverAi.effort', effort));
-    }
-    assert.throws(setting('driverAi.effort', 'max'), /use low, medium, high/);
-    assert.doesNotThrow(setting('driverAi.model', '""'));
-    assert.throws(setting('driverAi.model', '42'), /use a string/);
-    assert.throws(setting('driverAi.systemPrompt', 'true'), /use a string/);
-  });
-
-  void it('validates the insight language', () => {
-    for (const language of ['en', 'de', 'es', 'zh', 'zh-TW']) {
-      assert.doesNotThrow(setting('aiInsights.primaryLanguage', language));
-    }
-    assert.throws(setting('aiInsights.primaryLanguage', 'fr'), /use en, de, es, zh, zh-TW/);
-    assert.throws(setting('aiInsights.primaryLanguage', 'ko'), /use en, de, es, zh, zh-TW/);
-  });
-
-  void it('accepts a list of at most 50 http or https origins without a path', () => {
-    const key = 'ai.mcp.allowedOrigins';
-    assert.doesNotThrow(setting(key, '[]'));
-    assert.doesNotThrow(
-      setting(key, '["https://agent.example.com", "http://localhost:3000", "https://[::1]:8443"]'),
-    );
-    for (const origin of [
-      'https://agent.example.com/',
-      'https://agent.example.com/mcp',
-      'ftp://agent.example.com',
-      'agent.example.com',
-      'https://agent.example.com?x=1',
-      'https://user@agent.example.com',
-    ]) {
-      assert.throws(setting(key, `["${origin}"]`), /is not an origin/, origin);
-    }
-    assert.throws(setting(key, 'https://agent.example.com'), /use a list of origins/);
-    const many = Array.from({ length: 51 }, (_, i) => `https://a${String(i)}.example.com`);
-    assert.throws(setting(key, JSON.stringify(many)), /at most 50 entries/);
   });
 });
 

@@ -186,6 +186,10 @@ Stations reject a wildcard certificate unless `AllowCSMSTLSWildcards` (2.1) or `
 
 Set `image.tag` to the new [CSMS release](https://github.com/EVtivity/evtivity-csms/releases) and run the deploy command again. Migrations run before any service updates. Each tagged release of this repository sets `image.tag` to the matching CSMS version.
 
+### Settings
+
+`appSettings` sets only deployment settings: the mobile app builds, the webhook allowed private hosts, the guest rate limits and the update check (the stack adds the S3 bucket and region). Every other setting is set in the CSMS Settings, and a dashboard edit survives every deploy. A key for a dashboard setting in `appSettings` is ignored with a synth warning that names it, and the config refuses it from v0.2.0; values earlier deploys wrote stay in the database. See [Settings in `appSettings`](docs/deployment.md#settings-in-appsettings).
+
 ### Logs, status, and shell access
 
 ```bash

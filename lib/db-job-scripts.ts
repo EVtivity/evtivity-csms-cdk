@@ -62,57 +62,6 @@ try {
 `;
 
 /**
- * Upserts the settings from SETTINGS_JSON. The config schema rejects
- * credentials (keys ending in Enc), so every value here is plain.
- *
- * The JSON text is bound as text and cast in SQL. Bound straight to a jsonb
- * parameter, postgres.js serializes it again and every value is stored as a
- * string (true becomes "true", "USD" becomes "\"USD\"").
- */
-export const SEED_SETTINGS_JS = `
-import postgres from 'postgres';
-
-const settings = JSON.parse(process.env.SETTINGS_JSON ?? '{}');
-const sql = postgres(process.env.DATABASE_URL, { max: 1 });
-
-const UPSERT =
-  'INSERT INTO settings (key, value) VALUES ($1, $2::text::jsonb) ' +
-  'ON CONFLICT (key) DO UPDATE SET value = $2::text::jsonb, updated_at = now()';
-
-try {
-  let count = 0;
-  for (const [name, value] of Object.entries(settings)) {
-    if (value === '' || value === null || value === undefined) continue;
-    const json = JSON.stringify(value);
-    // Enable Station Units stays on while a station uses units, as the API
-    // refuses it: decided under the lock the API's writer takes.
-    if (name === 'stationUnits.enabled' && value === false) {
-      const inUse = await sql.begin(async (tx) => {
-        await tx.unsafe("SELECT pg_advisory_xact_lock(hashtext('evtivity:station-units-feature'))");
-        const [row] = await tx.unsafe(
-          'SELECT count(*)::int AS n FROM charging_stations WHERE uses_units = true',
-        );
-        const n = Number(row?.n ?? 0);
-        if (n === 0) await tx.unsafe(UPSERT, [name, json]);
-        return n;
-      });
-      if (inUse > 0) {
-        console.log('[settings] stationUnits.enabled kept on: ' + String(inUse) + ' stations use units');
-        continue;
-      }
-      count++;
-      continue;
-    }
-    await sql.unsafe(UPSERT, [name, json]);
-    count++;
-  }
-  console.log('[settings] upserted ' + String(count) + ' settings');
-} finally {
-  await sql.end();
-}
-`;
-
-/**
  * Migration 0001 seeds simulator stations whose target is the Docker Compose
  * OCPP hostname. On AWS that name does not resolve, so the simulator retries
  * them forever. Points only those rows at the internal OCPP service.
@@ -136,6 +85,12 @@ try {
 }
 `;
 
+/**
+ * Applies SETTINGS_JSON with the CSMS apply script of the migrate image: it writes only
+ * deployment settings and logs every other key as ignored, by name only.
+ */
+export const APPLY_SETTINGS_SH = 'node /app/scripts/apply-config-settings.mjs';
+
 /** Shell steps of the database job, in order. Stops at the first failure. */
 export const DB_JOB_SH = [
   'set -eu',
@@ -147,7 +102,7 @@ export const DB_JOB_SH = [
   'echo "[db-job] initial admin"',
   'npm run seed:admin',
   'echo "[db-job] settings"',
-  'node --input-type=module -e "$SEED_SETTINGS_JS"',
+  APPLY_SETTINGS_SH,
   'echo "[db-job] simulator targets"',
   'node --input-type=module -e "$SIMULATOR_TARGETS_JS"',
   'echo "[db-job] done"',
@@ -219,6 +174,6 @@ export const SEED_DEMO_SH = [
   'echo "[demo] passwords and simulator limit"',
   'node --input-type=module -e "$SEED_DEMO_POST_JS"',
   'echo "[demo] settings"',
-  'node --input-type=module -e "$SEED_SETTINGS_JS"',
+  APPLY_SETTINGS_SH,
   'echo "[demo] done"',
 ].join('\n');

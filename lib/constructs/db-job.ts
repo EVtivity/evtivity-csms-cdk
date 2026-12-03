@@ -23,7 +23,6 @@ import {
   DB_JOB_SH,
   SEED_DEMO_POST_JS,
   SEED_DEMO_SH,
-  SEED_SETTINGS_JS,
   SIMULATOR_TARGETS_JS,
 } from '../db-job-scripts.js';
 import { tagService } from '../tagging.js';
@@ -153,7 +152,6 @@ export class DbJob extends Construct {
             DB_PORT: props.dbPort,
             DB_NAME: props.dbName,
             DB_SSLMODE: 'require',
-            SEED_SETTINGS_JS,
             SETTINGS_JSON: settingsJson,
             ...o.environment,
           },

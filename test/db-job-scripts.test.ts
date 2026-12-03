@@ -3,8 +3,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
@@ -51,100 +50,34 @@ function resolveText(value: unknown): string {
   return join[1].map((part) => resolveText(part)).join(join[0]);
 }
 
-/**
- * Runs SEED_SETTINGS_JS against a stub of postgres.js and returns the bound
- * parameters of each statement.
- */
-function runSeedSettings(source: string, settingsJson: string, unitsInUse = 0): unknown[][] {
-  const dir = mkdtempSync(join(tmpdir(), 'evt-seed-settings-'));
-  const stub = join(dir, 'node_modules', 'postgres');
-  mkdirSync(stub, { recursive: true });
-  writeFileSync(join(stub, 'package.json'), '{"type":"module","main":"index.js"}');
-  writeFileSync(
-    join(stub, 'index.js'),
-    "import { appendFileSync } from 'node:fs';\n" +
-      'const sql = {\n' +
-      '  unsafe: async (query, params) => {\n' +
-      "    appendFileSync(process.env.CALLS_FILE, JSON.stringify({ query, params }) + '\\n');\n" +
-      "    return query.includes('uses_units') ? [{ n: Number(process.env.UNITS_IN_USE) }] : [];\n" +
-      '  },\n' +
-      '  begin: async (fn) => fn(sql),\n' +
-      '  end: async () => {},\n' +
-      '};\n' +
-      'export default () => sql;\n',
-  );
-  const script = join(dir, 'seed-settings.mjs');
-  writeFileSync(script, source);
-  const calls = join(dir, 'calls.jsonl');
-  writeFileSync(calls, '');
-  execFileSync(process.execPath, [script], {
-    env: {
-      PATH: process.env['PATH'] ?? '',
-      DATABASE_URL: 'postgres://stub',
-      SETTINGS_JSON: settingsJson,
-      CALLS_FILE: calls,
-      UNITS_IN_USE: String(unitsInUse),
-    },
-    stdio: 'pipe',
-  });
-  return readFileSync(calls, 'utf8')
-    .split('\n')
-    .filter((line) => line !== '')
-    .map((line) => JSON.parse(line) as { query: string; params: unknown[] })
-    .filter((call) => call.query.startsWith('INSERT INTO settings'))
-    .map((call) => {
-      assert.match(call.query, /\$2::text::jsonb/);
-      return call.params;
-    });
-}
-
-// postgres.js serializes a parameter it sees as jsonb with JSON.stringify. The
-// scripts pass JSON text, so binding it straight to $n::jsonb stores every
-// value as a string. Binding it as text and casting stores the real type.
 void describe('database job scripts', () => {
-  const sources = Object.entries(scripts).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string',
-  );
-
-  void it('bind JSON text as text before casting to jsonb', () => {
-    const withJsonb = sources.filter(([, source]) => source.includes('jsonb'));
-    assert.ok(withJsonb.length > 0, 'some script writes jsonb');
-    for (const [name, source] of withJsonb) {
-      assert.doesNotMatch(source, /\$\d+::jsonb/, `${name} binds a parameter straight to jsonb`);
-    }
-  });
-
-  // The API's getMobileAppConfig() reads a jsonb array of strings and treats
-  // anything else as no app. The value bound as text is what `::jsonb` stores.
-  void it('stores the mobile app lists from appSettings as JSON arrays', () => {
+  // The settings job writes only deployment settings: SETTINGS_JSON carries the
+  // mobile app lists as JSON arrays and leaves out every setting the CSMS owns.
+  void it('passes only deployment settings to the apply script', () => {
     const env = dbJobEnvironment(
       'appSettings:\n  mobile.app.urlSchemes: [evtivity, acme]\n' +
         '  mobile.app.androidPackageNames: [com.evtivity.driver]\n' +
-        '  company.currency: EUR\n',
+        '  guest.startsPerIpPerHour: 10\n' +
+        '  company.currency: EUR\n  security.mfa.required: all\n  stationUnits.enabled: false\n',
     );
-    assert.equal(typeof env['SEED_SETTINGS_JS'], 'string');
-    const params = runSeedSettings(
-      env['SEED_SETTINGS_JS'] as string,
-      resolveText(env['SETTINGS_JSON']),
-    );
-    const stored = Object.fromEntries(
-      params.map(([key, json]) => [key as string, JSON.parse(json as string) as unknown]),
-    );
+    assert.equal('SEED_SETTINGS_JS' in env, false);
+    const stored = JSON.parse(resolveText(env['SETTINGS_JSON'])) as Record<string, unknown>;
     assert.deepEqual(stored['mobile.app.urlSchemes'], ['evtivity', 'acme']);
     assert.deepEqual(stored['mobile.app.androidPackageNames'], ['com.evtivity.driver']);
-    assert.equal(stored['company.currency'], 'EUR');
+    assert.equal(stored['guest.startsPerIpPerHour'], 10);
+    assert.ok('s3.bucket' in stored);
+    for (const key of ['company.currency', 'security.mfa.required', 'stationUnits.enabled']) {
+      assert.equal(key in stored, false, `${key} is passed`);
+    }
   });
 
-  // The API refuses turning Enable Station Units off while a station uses
-  // units (STATION_UNITS_FEATURE_IN_USE); the settings job keeps it on too.
-  void it('keeps stationUnits.enabled on while a station uses units', () => {
-    const env = dbJobEnvironment('appSettings:\n  stationUnits.enabled: false\n');
-    const source = env['SEED_SETTINGS_JS'] as string;
-    const settingsJson = resolveText(env['SETTINGS_JSON']);
-    const kept = runSeedSettings(source, settingsJson, 2).map(([key]) => key);
-    assert.ok(!kept.includes('stationUnits.enabled'));
-    const written = runSeedSettings(source, settingsJson, 0).map(([key]) => key);
-    assert.ok(written.includes('stationUnits.enabled'));
+  // The database job and the demo job apply the settings with the CSMS script of the
+  // migrate image, never an inline copy.
+  void it('runs the shared apply script', () => {
+    assert.equal(scripts.APPLY_SETTINGS_SH, 'node /app/scripts/apply-config-settings.mjs');
+    assert.ok(scripts.DB_JOB_SH.split('\n').includes(scripts.APPLY_SETTINGS_SH));
+    assert.equal('SEED_SETTINGS_JS' in scripts, false);
+    assert.doesNotMatch(scripts.DB_JOB_SH + scripts.SEED_DEMO_SH, /SEED_SETTINGS_JS/);
   });
 
   // The CSMS seed only adds missing settings (it never overwrites), so the
@@ -153,7 +86,7 @@ void describe('database job scripts', () => {
   void it('runs the demo seed without a settings snapshot, then the configured settings', () => {
     const steps = scripts.SEED_DEMO_SH.split('\n');
     const seed = steps.indexOf('SEED_DEMO=true npm run seed');
-    const settings = steps.findIndex((step) => step.includes('$SEED_SETTINGS_JS'));
+    const settings = steps.indexOf(scripts.APPLY_SETTINGS_SH);
     assert.ok(seed >= 0, 'demo job runs the seed');
     assert.ok(settings > seed, 'configured settings are applied after the seed');
     assert.doesNotMatch(scripts.SEED_DEMO_SH, /SNAPSHOT/);
