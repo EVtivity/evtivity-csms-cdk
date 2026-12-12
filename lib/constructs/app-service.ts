@@ -71,7 +71,7 @@ export class AppService extends Construct {
     if (spec.health != null) ports.add(spec.health.port);
     if (props.extraPort != null) ports.add(props.extraPort);
 
-    // node user in node:24-slim, nginx user in nginx-unprivileged.
+    // node user in node:26-trixie-slim, nginx user in nginx-unprivileged.
     const user = sc.user ?? (spec.kind === 'node' ? '1000' : '101');
     const container = this.taskDefinition.addContainer('app', {
       image: ecs.ContainerImage.fromRegistry(`${repository}:${tag}`),
@@ -195,7 +195,7 @@ function containerHealthCheck(
   health: { port: number; path: string },
 ): ecs.HealthCheck {
   const url = `http://127.0.0.1:${String(health.port)}${health.path}`;
-  // node:24-slim has no curl or wget; nginx-unprivileged:alpine ships busybox wget.
+  // node:26-trixie-slim has no curl or wget; nginx-unprivileged:alpine ships busybox wget.
   const command =
     kind === 'node'
       ? `node -e "fetch('${url}').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"`

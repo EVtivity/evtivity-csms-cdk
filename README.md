@@ -9,7 +9,7 @@
   <a href="https://github.com/EVtivity/evtivity-csms-cdk/releases/latest"><img src="https://img.shields.io/github/v/release/EVtivity/evtivity-csms-cdk?label=Release&color=4ade80" alt="Release" /></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-BUSL--1.1-blue.svg" alt="License: BUSL-1.1" /></a>
   <img src="https://img.shields.io/badge/AWS%20CDK-v2-FF9900.svg?logo=amazonwebservices&logoColor=white" alt="AWS CDK v2" />
-  <img src="https://img.shields.io/badge/Node.js-22%2B-339933.svg?logo=nodedotjs&logoColor=white" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/Node.js-26%2B-339933.svg?logo=nodedotjs&logoColor=white" alt="Node.js 26+" />
   <img src="https://img.shields.io/badge/cdk--nag-AwsSolutions-2E7D32.svg" alt="cdk-nag AwsSolutions" />
   <img src="https://img.shields.io/badge/AWS-Security%20Best%20Practices-DD344C.svg" alt="AWS Security Best Practices" />
 </p>
@@ -43,7 +43,7 @@ For a load test or benchmark, `sizing: prod` in `config/dev.local.yaml` (or `--c
 ## Prerequisites
 
 - An AWS account and credentials for it (`aws sso login --profile <name>` or an access key profile)
-- Node.js 22 or later
+- Node.js 26 or later
 - A domain with a Route 53 public hosted zone in the same account. The stacks only add records under it (for example `csms.dev.example.com`) and never change existing ones.
 
 ## Quick start

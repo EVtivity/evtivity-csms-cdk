@@ -372,7 +372,7 @@ export class DataStack extends Stack {
       const fn = new lambdaNodejs.NodejsFunction(this, 'CacheRotationFn', {
         entry: join(import.meta.dirname, '../../lambda/valkey-rotation.ts'),
         handler: 'handler',
-        runtime: lambda.Runtime.NODEJS_24_X,
+        runtime: lambda.Runtime.NODEJS_26_X,
         architecture: lambda.Architecture.ARM_64,
         // ModifyUser takes several minutes to propagate to the cache nodes.
         timeout: Duration.minutes(12),
@@ -386,7 +386,7 @@ export class DataStack extends Stack {
           CACHE_HOST: this.cacheHost,
           CACHE_PORT: String(this.cachePort),
         },
-        bundling: { minify: true, sourceMap: false, target: 'node24' },
+        bundling: { minify: true, sourceMap: false, target: 'node26' },
       });
       fn.addToRolePolicy(
         new iam.PolicyStatement({

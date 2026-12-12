@@ -75,12 +75,12 @@ export class DbJob extends Construct {
 
     const fnProps: Omit<lambdaNodejs.NodejsFunctionProps, 'handler'> = {
       entry: join(import.meta.dirname, '../../lambda/run-task.ts'),
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
       // RunTask retries wait up to 35 seconds for Fargate capacity.
       timeout: Duration.minutes(2),
       memorySize: 256,
-      bundling: { minify: true, sourceMap: false, target: 'node24' },
+      bundling: { minify: true, sourceMap: false, target: 'node26' },
     };
     const onEvent = new lambdaNodejs.NodejsFunction(this, 'OnEvent', {
       ...fnProps,

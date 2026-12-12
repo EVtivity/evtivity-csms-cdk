@@ -1020,9 +1020,17 @@ for (const env of ENVS) {
       for (const fn of ofType(resources, 'AWS::Lambda::Function')) {
         const runtime = fn['Runtime'];
         if (typeof runtime === 'string')
-          // CDK's BucketDeployment runs on Python.
-          assert.match(runtime, /^(nodejs(22|24)\.x|python3\.1[2-4])$/);
+          // CDK's BucketDeployment runs on Python, its Provider framework on CDK's latest Node fact.
+          assert.match(runtime, /^(nodejs(24|26)\.x|python3\.1[2-4])$/);
       }
+      // The functions this app bundles run the CSMS Node major.
+      const own = Object.entries(resources).filter(
+        ([id, r]) =>
+          r.Type === 'AWS::Lambda::Function' &&
+          /^(DbJob(OnEvent|IsComplete)|CacheRotationFn)[0-9A-F]{8}$/.test(id),
+      );
+      assert.ok(own.length > 0, 'the bundled Lambda functions');
+      for (const [id, r] of own) assert.equal(r.Properties?.['Runtime'], 'nodejs26.x', id);
       for (const perm of ofType(resources, 'AWS::Lambda::Permission')) {
         assert.notEqual(perm['Principal'], '*');
       }

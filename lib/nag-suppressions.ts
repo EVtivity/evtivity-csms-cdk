@@ -138,11 +138,13 @@ const ACKNOWLEDGEMENTS: Acknowledgement[] = [
       'AwsSolutions-IAM5[Resource::<DbJobProviderframeworkonTimeout71759A5B.Arn>:*]',
       'AwsSolutions-SF2',
       'AwsSolutions-IAM5[Resource::*]',
+      'AwsSolutions-L1',
     ],
     reason:
       'CDK Provider framework internals: invoke permissions on function versions, CloudWatch Logs delivery ' +
       'actions (resource-level permissions unsupported) for the waiter state machine, which logs ALL events. ' +
-      'X-Ray tracing adds nothing for a deploy-time poller.',
+      'X-Ray tracing adds nothing for a deploy-time poller. Its framework functions run the Node runtime ' +
+      'CDK picks (determineLatestNodeRuntime, nodejs24.x in aws-cdk-lib 2.279.0).',
   },
   {
     path: /\/Custom::CDKBucketDeployment[0-9A-Za-z]+\//,
