@@ -6,8 +6,8 @@
   "description": "AWS CDK infrastructure for the EVtivity CSMS platform.",
   "license": "BUSL-1.1",
   "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc --noEmit",
+    "build": "node node_modules/@typescript/native/bin/tsc -b",
+    "typecheck": "node node_modules/@typescript/native/bin/tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
