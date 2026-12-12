@@ -36,13 +36,14 @@
     "@eslint/js": "^10.0.1",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^26.6.12",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "aws-cdk": "^2.1150.0",
     "eslint": "^10.11.0",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "prettier": "^3.5.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.7.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.70.1"
   },
   "engines": {
