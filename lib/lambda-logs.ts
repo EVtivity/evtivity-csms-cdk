@@ -8,7 +8,7 @@ import {
   aws_lambda as lambda,
   aws_logs as logs,
 } from 'aws-cdk-lib';
-import type { IConstruct } from 'constructs';
+import { Construct, type IConstruct } from 'constructs';
 import type { Config } from './config/index.js';
 import { removalPolicyOf } from './util.js';
 
@@ -35,7 +35,7 @@ export function manageLambdaLogGroups(stack: Stack, config: Config): void {
     if (node instanceof lambda.CfnFunction && node.loggingConfig != null) continue;
 
     const owner = node.node.scope;
-    if (owner == null) continue;
+    if (!(owner instanceof Construct)) continue;
     // Readable and unique per stack: the path of the construct that owns the function.
     const path = owner.node.path
       .split('/')

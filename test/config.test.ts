@@ -559,6 +559,23 @@ void describe('config validation', () => {
     }
   });
 
+  void it('accepts only the CloudWatch log retention values', () => {
+    const list =
+      /must be one of 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653/;
+    for (const days of [0, 2, 9999]) {
+      assert.throws(loadWith(`logs:\n  retentionDays: ${String(days)}\n`), list, String(days));
+      assert.throws(loadWith(`waf:\n  logRetentionDays: ${String(days)}\n`), list, String(days));
+    }
+    const cfg = loadWith(
+      'logs:\n  retentionDays: 365\nwaf:\n  logRetentionDays: 3653\n',
+    )() as Config;
+    assert.equal(cfg.logs.retentionDays, 365);
+    assert.equal(cfg.waf.logRetentionDays, 3653);
+    const base = structuredClone(BASE);
+    delete (base.logs as Record<string, unknown>).retentionDays;
+    assert.equal((loadWith('', base)() as Config).logs.retentionDays, 30);
+  });
+
   void it('refuses the data retention keys: they are set in Settings > Data Retention', () => {
     for (const key of [
       'audit.retentionDays',

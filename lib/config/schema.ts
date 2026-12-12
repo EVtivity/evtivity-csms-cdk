@@ -1,6 +1,7 @@
 // Copyright (c) 2024-2026 EVtivity. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
+import { aws_logs as logs } from 'aws-cdk-lib';
 import { z } from 'zod';
 import { deploymentAppSettings } from './setting-ownership.js';
 
@@ -259,7 +260,7 @@ const fargateCpu = z
   .number()
   .int()
   .refine((v) => FARGATE_CPU.includes(v), {
-    message: `cpu must be one of ${FARGATE_CPU.join(', ')}`,
+    error: `cpu must be one of ${FARGATE_CPU.join(', ')}`,
   });
 
 // On-demand Fargate only, in every environment: a Fargate Spot interruption stops a task with
@@ -271,16 +272,29 @@ const fargateCapacity = z
   })
   .default('FARGATE');
 
-// CloudWatch Logs only accepts these retention values.
-const LOG_RETENTION = [
-  1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288,
-  3653,
-];
+// CloudWatch Logs only accepts these retention values: the RetentionDays
+// members of aws-cdk-lib without INFINITE (no retention is not allowed).
+const LOG_RETENTION = new Map<number, logs.RetentionDays>(
+  Object.values(logs.RetentionDays)
+    .filter(
+      (v): v is logs.RetentionDays => typeof v === 'number' && v !== logs.RetentionDays.INFINITE,
+    )
+    .map((days) => [days, days]),
+);
 const logRetentionDays = z
   .number()
   .int()
-  .refine((v) => LOG_RETENTION.includes(v), {
-    message: `must be one of ${LOG_RETENTION.join(', ')}`,
+  .transform((v, ctx) => {
+    const days = LOG_RETENTION.get(v);
+    if (days === undefined) {
+      ctx.issues.push({
+        code: 'custom',
+        message: `must be one of ${[...LOG_RETENTION.keys()].join(', ')}`,
+        input: v,
+      });
+      return z.NEVER;
+    }
+    return days;
   });
 
 const envMap = z.record(z.string(), z.string()).default({});
@@ -347,7 +361,7 @@ const autoscaling = z
     scaleInCooldownSeconds: z.number().int().min(0).default(120),
     scaleOutCooldownSeconds: z.number().int().min(0).default(60),
   })
-  .refine((a) => a.max >= a.min, { message: 'autoscaling.max must be >= autoscaling.min' });
+  .refine((a) => a.max >= a.min, { error: 'autoscaling.max must be >= autoscaling.min' });
 
 const serviceConfig = z.strictObject({
   enabled: z.boolean().default(false),
@@ -479,7 +493,7 @@ export const configSchema = z
 
     logs: z
       .strictObject({
-        retentionDays: logRetentionDays.default(30),
+        retentionDays: logRetentionDays.default(logs.RetentionDays.ONE_MONTH),
         removal: z.enum(['destroy', 'retain']).default('destroy'),
       })
       .prefault({}),
@@ -519,7 +533,7 @@ export const configSchema = z
         .number()
         .int()
         .refine((v) => [0, 1, 5, 10, 15, 30, 60].includes(v), {
-          message: 'must be 0, 1, 5, 10, 15, 30, or 60',
+          error: 'must be 0, 1, 5, 10, 15, 30, or 60',
         })
         .default(60),
       iamAuthentication: z.boolean().default(true),
@@ -646,7 +660,7 @@ export const configSchema = z
         // Managed rules switched to count mode. Charging stations often send
         // no User-Agent, and bulk imports exceed the 8 KB body limit.
         countRules: z.array(z.string()).default(['NoUserAgent_HEADER', 'SizeRestrictions_BODY']),
-        logRetentionDays: logRetentionDays.default(30),
+        logRetentionDays: logRetentionDays.default(logs.RetentionDays.ONE_MONTH),
       })
       .prefault({}),
 
