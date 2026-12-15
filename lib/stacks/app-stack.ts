@@ -265,6 +265,10 @@ export class AppStack extends Stack {
             OCPP_HEALTH_PORT: '8081',
             CSMS_URL: urls.csms,
             PORTAL_URL: urls.portal,
+            // The hosts the CSMS serves, which the Local Controller CA's
+            // automatic signer refuses as a controller name (the API's values).
+            ...(urls.ocpp !== '' && { OCPP_STATION_TLS_URL: urls.ocpp }),
+            ...(urls.ocpi !== '' && { OCPI_BASE_URL: urls.ocpi }),
             // The ALB sits inside the VPC, so its X-Forwarded-For hop is trusted.
             OCPP_TRUSTED_PROXY_CIDRS: vpc.vpcCidrBlock,
             // Connection authentication limits; unset keeps the server
