@@ -267,6 +267,8 @@ export class AppStack extends Stack {
             PORTAL_URL: urls.portal,
             // The hosts the CSMS serves, which the Local Controller CA's
             // automatic signer refuses as a controller name (the API's values).
+            OCPP_SERVER_URL: ocppUrl,
+            OCPP_TLS_SERVER_URL: simulatorTlsUrl,
             ...(urls.ocpp !== '' && { OCPP_STATION_TLS_URL: urls.ocpp }),
             ...(urls.ocpi !== '' && { OCPI_BASE_URL: urls.ocpi }),
             // The ALB sits inside the VPC, so its X-Forwarded-For hop is trusted.

@@ -56,8 +56,17 @@ void describe('ocpp served hosts', () => {
     assert.equal(ocpp['OCPP_STATION_TLS_URL'], api['OCPP_STATION_TLS_URL']);
     assert.ok(typeof ocpi['OCPI_BASE_URL'] === 'string');
     assert.equal(ocpp['OCPI_BASE_URL'], ocpi['OCPI_BASE_URL']);
-    assert.equal(ocpp['CSMS_URL'], api['CSMS_URL']);
-    assert.equal(ocpp['PORTAL_URL'], api['PORTAL_URL']);
+    // The same served hosts on both tasks (security review PL-I1).
+    for (const name of [
+      'CSMS_URL',
+      'PORTAL_URL',
+      'OCPP_SERVER_URL',
+      'OCPP_TLS_SERVER_URL',
+      'OCPP_STATION_TLS_URL',
+    ]) {
+      assert.ok(typeof api[name] !== 'undefined', `api ${name}`);
+      assert.deepEqual(ocpp[name], api[name], name);
+    }
   });
 
   void it('leaves OCPI_BASE_URL unset while the ocpi service is off', () => {
