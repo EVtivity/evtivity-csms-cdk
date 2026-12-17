@@ -1219,9 +1219,74 @@
       }
     },
     {
+      "type": "timeseries",
+      "title": "Unfinished Jobs (24 h) by Queue",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 72 },
+      "id": 46,
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (queue) (worker_jobs_unfinished)",
+          "legendFormat": "{{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "description": "Jobs of the last 24 hours still started 30 minutes or more after their start: the worker stopped mid-job, or the job still runs."
+    },
+    {
+      "type": "bargauge",
+      "title": "Overdue Cron Jobs",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 72 },
+      "id": 47,
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "max by (name) (cron_job_overdue) > 0",
+          "legendFormat": "{{name}}",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "orange", "value": null }] },
+          "color": { "mode": "thresholds" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true
+      },
+      "description": "Cron jobs that started no run within 10 minutes of their due time (a stopped worker makes every cron overdue)."
+    },
+    {
       "type": "row",
       "title": "Object Storage",
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 72 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 78 },
       "id": 50,
       "collapsed": false,
       "panels": []
@@ -1229,7 +1294,7 @@
     {
       "type": "timeseries",
       "title": "Storage Calls per Minute by Operation",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 73 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 79 },
       "id": 51,
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
@@ -1262,7 +1327,7 @@
     {
       "type": "timeseries",
       "title": "Storage Failures (15 min) by Provider and Operation",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 73 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 79 },
       "id": 52,
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
@@ -1294,7 +1359,7 @@
     {
       "type": "row",
       "title": "Authentication",
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 81 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 87 },
       "id": 60,
       "collapsed": false,
       "panels": []
@@ -1302,7 +1367,7 @@
     {
       "type": "timeseries",
       "title": "Failed Sign-Ins per Minute by Realm and Method",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 82 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 88 },
       "id": 61,
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
@@ -1335,7 +1400,7 @@
     {
       "type": "timeseries",
       "title": "Failed Sign-Ins (15 min) by Reason",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 82 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 88 },
       "id": 62,
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
@@ -1368,7 +1433,7 @@
       "type": "stat",
       "title": "Critical Security Events (Last Hour)",
       "description": "Critical OCPP station security events (tamper, firmware signature, replay, system time) received in the last hour, all stations. Every API task exports the same database value, so the query takes max() across tasks. The CSMS dashboard Security Events card lists the stations.",
-      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 90 },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 96 },
       "id": 63,
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
