@@ -14,6 +14,7 @@ import {
 import type { Construct } from 'constructs';
 import {
   API_METRICS_PORT,
+  WORKER_METRICS_PORT,
   GRAFANA_PORT,
   SERVICE_CATALOG,
   SERVICE_NAMES,
@@ -227,8 +228,13 @@ export class NetworkStack extends Stack {
       this.observabilitySg = obs;
       this.albSg.addEgressRule(obs, ec2.Port.tcp(GRAFANA_PORT), 'ALB to Grafana');
       obs.addIngressRule(this.albSg, ec2.Port.tcp(GRAFANA_PORT), 'ALB to Grafana');
-      // Prometheus scrapes the API metrics port.
+      // Prometheus scrapes the API and worker metrics ports.
       this.ecsSg.addIngressRule(obs, ec2.Port.tcp(API_METRICS_PORT), 'Prometheus scrape');
+      this.ecsSg.addIngressRule(
+        obs,
+        ec2.Port.tcp(WORKER_METRICS_PORT),
+        'Prometheus scrape of the worker queue depth',
+      );
     }
     for (const port of [...albTargetPorts].sort((a, b) => a - b)) {
       this.albSg.addEgressRule(this.ecsSg, ec2.Port.tcp(port), `ALB to tasks on ${String(port)}`);

@@ -1353,6 +1353,49 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "description": "feat-cron-job-overdue: for 10m"
+    },
+    {
+      "type": "timeseries",
+      "title": "Largest Queue Backlog (alert > 200, warning)",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 93 },
+      "id": 421,
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(max by (queue) (worker_queue_jobs{state=\"waiting\"}))",
+          "legendFormat": "waiting"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": { "mode": "line+area" }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 200 }
+            ]
+          },
+          "color": { "mode": "thresholds" },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "description": "feat-worker-queue-backlog: for 15m"
     }
   ]
 }

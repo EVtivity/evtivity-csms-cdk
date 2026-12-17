@@ -453,6 +453,27 @@ for (const env of ENVS) {
       }
     });
 
+    void it('Observability: Prometheus scrapes the API and the worker queue depth endpoint', () => {
+      const scrapeIngress = Object.values(resources).filter(
+        (r) =>
+          r.Type === 'AWS::EC2::SecurityGroupIngress' &&
+          [9091, 9092].includes(Number(r.Properties?.['FromPort'])),
+      );
+      const config_ = JSON.stringify(
+        ofType(resources, 'AWS::ECS::TaskDefinition').filter((t) =>
+          JSON.stringify(t['ContainerDefinitions']).includes('PROMETHEUS_CONFIG'),
+        ),
+      );
+      if (!config.observability.enabled) {
+        assert.equal(scrapeIngress.length, 0, 'no scrape ingress without observability');
+        return;
+      }
+      const ports = scrapeIngress.map((r) => Number(r.Properties?.['FromPort'])).sort();
+      assert.deepEqual(ports, [9091, 9092], 'the API and worker metrics ports, once each');
+      assert.ok(config_.includes('job_name: evtivity-worker'), 'worker scrape job');
+      assert.ok(config_.includes('port: 9092'), 'worker metrics port');
+    });
+
     void it('WAF: protection rules match the services and config', () => {
       const [acl] = ofType(resources, 'AWS::WAFv2::WebACL');
       type Rule = {

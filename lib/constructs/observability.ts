@@ -23,7 +23,7 @@ import {
   aws_sns as sns,
 } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
-import { API_METRICS_PORT, GRAFANA_PORT, discoveryName } from '../catalog.js';
+import { API_METRICS_PORT, GRAFANA_PORT, WORKER_METRICS_PORT, discoveryName } from '../catalog.js';
 import type { Config } from '../config/index.js';
 import { tagService } from '../tagging.js';
 import { addExecVolumes } from './exec-support.js';
@@ -160,6 +160,14 @@ export class Observability extends Construct {
       `      - names: ['${discoveryName('api')}.${props.namespace}']`,
       '        type: A',
       `        port: ${String(API_METRICS_PORT)}`,
+      '        refresh_interval: 30s',
+      // The worker's queue depth: every task reports the same Redis counts.
+      '  - job_name: evtivity-worker',
+      '    metrics_path: /metrics',
+      '    dns_sd_configs:',
+      `      - names: ['${discoveryName('worker')}.${props.namespace}']`,
+      '        type: A',
+      `        port: ${String(WORKER_METRICS_PORT)}`,
       '        refresh_interval: 30s',
       'remote_write:',
       `  - url: ${ampEndpoint}api/v1/remote_write`,
