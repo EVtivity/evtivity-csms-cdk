@@ -159,6 +159,19 @@ function taskEnv(template: Template, family: string): Record<string, unknown> {
   );
 }
 
+void describe('worker metrics port', () => {
+  void it('sets WORKER_METRICS_PORT on the worker task only while observability scrapes it', () => {
+    const off = Template.fromStack(
+      build(configOf('dev', (c) => (c.observability.enabled = false))).app,
+    );
+    assert.equal('WORKER_METRICS_PORT' in taskEnv(off, 'evtivity-dev-worker'), false);
+    const on = Template.fromStack(
+      build(configOf('dev', (c) => (c.observability.enabled = true))).app,
+    );
+    assert.equal(taskEnv(on, 'evtivity-dev-worker')['WORKER_METRICS_PORT'], '9092');
+  });
+});
+
 void describe('storage image origins', () => {
   void it('sets STORAGE_IMG_SRC on the csms and portal tasks only when storage.imgSrc lists origins', () => {
     const none = Template.fromStack(build(configOf('dev')).app);

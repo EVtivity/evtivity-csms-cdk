@@ -29,6 +29,7 @@ import {
 import type { Construct, IConstruct } from 'constructs';
 import {
   OCTT_OCSP_RESPONDER_PORT,
+  WORKER_METRICS_PORT,
   SERVICE_CATALOG,
   SERVICE_NAMES,
   discoveryName,
@@ -336,6 +337,11 @@ export class AppStack extends Stack {
             // The ocpp service reaches the conformance run's OCSP responder here.
             ...(config.octt.ocspResponder && {
               OCTT_OCSP_RESPONDER_URL: `http://${internal('worker')}:${String(OCTT_OCSP_RESPONDER_PORT)}/ocsp`,
+            }),
+            // The queue depth endpoint listens only with a port (CSMS v0.1.54,
+            // platform review PL-L4): set while Prometheus scrapes it.
+            ...(config.observability.enabled && {
+              WORKER_METRICS_PORT: String(WORKER_METRICS_PORT),
             }),
           });
           break;

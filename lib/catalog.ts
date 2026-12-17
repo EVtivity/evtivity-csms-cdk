@@ -195,7 +195,11 @@ export function albPorts(name: ServiceName): number[] {
 
 /** Prometheus metrics endpoint of the API (`METRICS_PORT`). */
 export const API_METRICS_PORT = 9091;
-/** Prometheus metrics endpoint of the worker (`WORKER_METRICS_PORT`, its default): BullMQ queue depth. */
+/**
+ * Prometheus metrics endpoint of the worker (`WORKER_METRICS_PORT`): BullMQ
+ * queue depth. The worker listens only when the variable is set, which the
+ * worker task gets while observability is enabled.
+ */
 export const WORKER_METRICS_PORT = 9092;
 /** Grafana HTTP port. */
 export const GRAFANA_PORT = 3000;
