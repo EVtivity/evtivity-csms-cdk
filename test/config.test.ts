@@ -209,6 +209,39 @@ void describe('config validation', () => {
     assert.throws(loadWith('appSettings:\n  mobile.app.urlSchemes: evtivity\n'), /list/);
   });
 
+  void it('validates the mobile app link builds like the CSMS lib', () => {
+    const fp = Array.from({ length: 32 }, () => 'AB').join(':');
+    const cfg = (local: string) => loadWith(local)() as Config;
+    assert.deepEqual(cfg('').mobileAppLinks, {});
+    assert.deepEqual(
+      cfg(
+        'mobileAppLinks:\n  iosAppIds: [ABCDE12345.com.acme.charge]\n' +
+          `  androidAppLinks:\n    - packageName: com.acme.charge\n      sha256CertFingerprints: ["${fp}"]\n`,
+      ).mobileAppLinks,
+      {
+        iosAppIds: ['ABCDE12345.com.acme.charge'],
+        androidAppLinks: [{ packageName: 'com.acme.charge', sha256CertFingerprints: [fp] }],
+      },
+    );
+    assert.throws(loadWith('mobileAppLinks:\n  iosAppIds: [com.acme.charge]\n'), /iOS app id/);
+    const link = (pkg: string, prints: string) =>
+      `mobileAppLinks:\n  androidAppLinks:\n    - packageName: ${pkg}\n      sha256CertFingerprints: ${prints}\n`;
+    assert.throws(loadWith(link('acme', `["${fp}"]`)), /Android application id/);
+    assert.throws(loadWith(link('com.acme.charge', '[]')), /at least one signing certificate/);
+    assert.throws(loadWith(link('com.acme.charge', '["AB:CD"]')), /SHA-256 fingerprint/);
+    assert.throws(
+      loadWith(
+        link('com.acme.charge', `["${fp}"]`) +
+          `    - packageName: com.acme.charge\n      sha256CertFingerprints: ["${fp}"]\n`,
+      ),
+      /each package once/,
+    );
+    assert.throws(
+      loadWith('appSettings:\n  mobile.app.iosAppIds: [ABCDE12345.com.acme.charge]\n'),
+      /under mobileAppLinks/,
+    );
+  });
+
   void it('rejects credentials in appSettings', () => {
     assert.throws(loadWith('appSettings:\n  smtp.passwordEnc: secret\n'), /dashboard/);
   });

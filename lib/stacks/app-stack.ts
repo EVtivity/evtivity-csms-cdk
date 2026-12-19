@@ -36,6 +36,11 @@ import {
   type ServiceName,
 } from '../catalog.js';
 import type { AppSettingValue, Config } from '../config/index.js';
+import {
+  MOBILE_APP_ANDROID_APP_LINKS_KEY,
+  MOBILE_APP_IOS_APP_IDS_KEY,
+  type AndroidAppLinkSetting,
+} from '../config/schema.js';
 import { AppService } from '../constructs/app-service.js';
 import { Dashboards } from '../constructs/dashboards.js';
 import { DbJob } from '../constructs/db-job.js';
@@ -141,10 +146,16 @@ export class AppStack extends Stack {
 
     // --- Database job: migrations, roles, admin seed, settings ---
 
-    const settings: Record<string, AppSettingValue> = {
+    const settings: Record<string, AppSettingValue | AndroidAppLinkSetting[]> = {
       's3.bucket': props.appBucketName,
       's3.region': config.region,
       ...deploymentAppSettings(config.appSettings),
+      ...(config.mobileAppLinks.iosAppIds != null && {
+        [MOBILE_APP_IOS_APP_IDS_KEY]: config.mobileAppLinks.iosAppIds,
+      }),
+      ...(config.mobileAppLinks.androidAppLinks != null && {
+        [MOBILE_APP_ANDROID_APP_LINKS_KEY]: config.mobileAppLinks.androidAppLinks,
+      }),
     };
     const dbJob = new DbJob(this, 'DbJob', {
       config,
@@ -455,6 +466,27 @@ export class AppStack extends Stack {
           target: route53.RecordTarget.fromAlias(new targets.LoadBalancerTarget(props.alb)),
         });
       }
+    }
+
+    // Mobile app links (iOS Universal Links, Android App Links): the portal
+    // host forwards the two association files to the api, which builds them
+    // from mobile.app.iosAppIds and mobile.app.androidAppLinks. Exact paths,
+    // ahead of the portal's host rule (priority 50).
+    const portalHost = serviceHost(config, 'portal');
+    const apiTargets = this.services.api?.targetGroup;
+    if (portalHost != null && apiTargets != null && this.services.portal != null) {
+      new elbv2.ApplicationListenerRule(this, 'PortalAppLinksRule', {
+        listener: props.httpsListener,
+        priority: 45,
+        conditions: [
+          elbv2.ListenerCondition.hostHeaders([portalHost]),
+          elbv2.ListenerCondition.pathPatterns([
+            '/.well-known/apple-app-site-association',
+            '/.well-known/assetlinks.json',
+          ]),
+        ],
+        action: elbv2.ListenerAction.forward([apiTargets]),
+      });
     }
 
     const ocpp = this.services.ocpp;

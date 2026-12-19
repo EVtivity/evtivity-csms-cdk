@@ -50,6 +50,15 @@ import { SIZING_PRESETS } from './sizing.js';
 // cannot import that package.
 const MOBILE_APP_URL_SCHEMES_KEY = 'mobile.app.urlSchemes';
 const MOBILE_APP_ANDROID_PACKAGES_KEY = 'mobile.app.androidPackageNames';
+// The app builds that portal links (iOS Universal Links, Android App Links)
+// open, set under mobileAppLinks (not appSettings, whose values are scalars
+// and string lists). The api serves the two association files on the portal
+// host from them. Mirrors isIosAppId, isSha256CertFingerprint and
+// parseAndroidAppLinks in packages/lib/src/mobile-app.ts.
+export const MOBILE_APP_IOS_APP_IDS_KEY = 'mobile.app.iosAppIds';
+export const MOBILE_APP_ANDROID_APP_LINKS_KEY = 'mobile.app.androidAppLinks';
+const IOS_APP_ID_PATTERN = /^[A-Z0-9]{10}\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+const SHA256_FINGERPRINT_PATTERN = /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/;
 // RFC 3986 scheme. Browser schemes would leave the app, and adyencheckout is
 // the Adyen Android SDK scheme, accepted only with a listed application id.
 const APP_URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*$/;
@@ -251,6 +260,10 @@ function isValidIban(iban: string): boolean {
  * security.mfa.requiredRoles and sim.ocpp16.signalKeys.
  */
 export type AppSettingValue = string | number | boolean | string[];
+export interface AndroidAppLinkSetting {
+  packageName: string;
+  sha256CertFingerprints: string[];
+}
 
 const envName = z.enum(['dev', 'qa', 'prod']);
 export type EnvName = z.infer<typeof envName>;
@@ -692,6 +705,52 @@ export const configSchema = z
 
     initialAdmin: z.strictObject({ email: z.email() }),
 
+    // Mobile app builds that portal links open (iOS Universal Links, Android
+    // App Links): written to mobile.app.iosAppIds and mobile.app.androidAppLinks
+    // on every database job run. Print the values with `npm run app-links` in
+    // the mobile app repo. Leave a key out to keep the stored value (default
+    // []: every portal link opens the browser).
+    mobileAppLinks: z
+      .strictObject({
+        iosAppIds: z
+          .array(
+            z
+              .string()
+              .regex(
+                IOS_APP_ID_PATTERN,
+                'use an iOS app id: the 10 character Apple team id, a dot and the bundle id',
+              ),
+          )
+          .optional(),
+        androidAppLinks: z
+          .array(
+            z.strictObject({
+              packageName: z
+                .string()
+                .regex(
+                  ANDROID_PACKAGE_PATTERN,
+                  'use an Android application id, for example com.evtivity.driver',
+                ),
+              sha256CertFingerprints: z
+                .array(
+                  z
+                    .string()
+                    .regex(
+                      SHA256_FINGERPRINT_PATTERN,
+                      'use a SHA-256 fingerprint: 32 uppercase hex bytes separated by colons',
+                    ),
+                )
+                .min(1, 'list at least one signing certificate fingerprint'),
+            }),
+          )
+          .refine(
+            (links) => new Set(links.map((l) => l.packageName)).size === links.length,
+            'list each package once',
+          )
+          .optional(),
+      })
+      .prefault({}),
+
     // Values upserted into the settings table on every database job run.
     // Non-secret settings only. Enter credentials in the dashboard.
     // Lists only for mobile.app.urlSchemes, mobile.app.androidPackageNames,
@@ -1007,6 +1066,15 @@ export const configSchema = z
     // Only deployment settings reach the database (setting-ownership.ts): the checks
     // below see them alone, and every other key is ignored with a synth warning.
     const deployed = deploymentAppSettings(c.appSettings);
+    for (const key of [MOBILE_APP_IOS_APP_IDS_KEY, MOBILE_APP_ANDROID_APP_LINKS_KEY]) {
+      if (key in c.appSettings) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['appSettings', key],
+          message: `set it under mobileAppLinks (iosAppIds, androidAppLinks), not appSettings`,
+        });
+      }
+    }
     for (const [key, value] of Object.entries(deployed)) {
       if (LIST_SETTING_KEYS.has(key)) {
         const rule = LIST_SETTING_RULES[key];

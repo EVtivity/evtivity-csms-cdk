@@ -18,6 +18,7 @@ import {
 } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import type { AppSettingValue, Config } from '../config/index.js';
+import type { AndroidAppLinkSetting } from '../config/schema.js';
 import {
   BOOTSTRAP_JS,
   DB_JOB_SH,
@@ -41,7 +42,7 @@ export interface DbJobProps {
   appDbSecret: secretsmanager.ISecret;
   settingsKeySecret: secretsmanager.ISecret;
   initialAdminSecret: secretsmanager.ISecret;
-  settings: Record<string, AppSettingValue>;
+  settings: Record<string, AppSettingValue | AndroidAppLinkSetting[]>;
   /** The appSettings keys the CSMS owns that the config sets: left out of `settings`, named only. */
   ignoredSettings: readonly string[];
   /** Internal OCPP URLs that simulator stations connect to. */

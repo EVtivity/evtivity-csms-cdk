@@ -195,3 +195,37 @@ void describe('storage image origins', () => {
     assert.equal('STORAGE_IMG_SRC' in taskEnv(set, 'evtivity-dev-api'), false);
   });
 });
+
+void describe('mobile app links', () => {
+  void it('forwards the two association files on the portal host to the api', () => {
+    const app = Template.fromStack(build(configOf('prod')).app);
+    app.hasResourceProperties('AWS::ElasticLoadBalancingV2::ListenerRule', {
+      Priority: 45,
+      Conditions: Match.arrayWith([
+        Match.objectLike({ Field: 'host-header' }),
+        Match.objectLike({
+          Field: 'path-pattern',
+          PathPatternConfig: {
+            Values: ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json'],
+          },
+        }),
+      ]),
+    });
+  });
+
+  void it('writes the link builds to the settings of the database job', () => {
+    const fp = Array.from({ length: 32 }, () => 'AB').join(':');
+    const config = configOf('dev', (c) => {
+      c.mobileAppLinks = {
+        iosAppIds: ['ABCDE12345.com.acme.charge'],
+        androidAppLinks: [{ packageName: 'com.acme.charge', sha256CertFingerprints: [fp] }],
+      };
+    });
+    const json = JSON.stringify(Template.fromStack(build(config).app).toJSON());
+    assert.match(json, /mobile\.app\.iosAppIds\\":\[\\"ABCDE12345\.com\.acme\.charge/);
+    assert.match(
+      json,
+      /mobile\.app\.androidAppLinks\\":\[\{\\"packageName\\":\\"com\.acme\.charge/,
+    );
+  });
+});

@@ -308,6 +308,25 @@ appSettings:
 
 The synth applies the same rules as the CSMS validators and the Helm chart.
 
+### Mobile app links in `mobileAppLinks`
+
+Portal links (a station QR code, a static charger link) open your mobile app instead of the browser when the portal host serves the two association files. The API builds them from these values, and the ALB forwards `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` on the portal host to the API. Print the values with `npm run app-links` in the mobile app repo. Leave a key out to keep the stored value (default `[]`: every portal link opens the browser).
+
+| Key               | Values                                                                                                                                                                        |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iosAppIds`       | iOS app ids: the 10 character Apple team id, a dot and the bundle id (`ABCDE12345.com.acme.driver`). Written to `mobile.app.iosAppIds`                                        |
+| `androidAppLinks` | One entry per Android package: `packageName` and `sha256CertFingerprints` (at least one, 32 uppercase hex bytes separated by colons). Written to `mobile.app.androidAppLinks` |
+
+```yaml
+mobileAppLinks:
+  iosAppIds: [ABCDE12345.com.acme.driver]
+  androidAppLinks:
+    - packageName: com.acme.driver
+      sha256CertFingerprints: ['AB:CD:...:EF']
+```
+
+Setting the two keys under `appSettings` fails the synth.
+
 ### Storage image origins
 
 The stack bucket is AWS S3, and the CSMS and portal pages always allow images from `https://*.amazonaws.com`. When Settings > Integrations > S3 uses an S3-compatible provider (MinIO, Wasabi and the like), list the origins its images load from in `storage.imgSrc`: the endpoint origin, or `https://<bucket>.<endpoint host>` with path-style requests off. The stack sets them, space-separated, as `STORAGE_IMG_SRC` on the csms and portal tasks, which add them to the CSP `img-src`. Each entry is `scheme://host[:port]` with an optional `*.` wildcard, at most 20; anything else fails the synth. `STORAGE_IMG_SRC` cannot be set in a service `env` or `secrets`.
