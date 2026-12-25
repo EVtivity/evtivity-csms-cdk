@@ -171,7 +171,7 @@ aws ecs update-service --cluster evtivity-dev --service evtivity-dev-api --force
 | 2                | `wss://ocpp.<zone>/<stationId>`          | None, on with the `ocpp` service                 | On            | ALB port 443, ACM certificate            |
 | 3 (mutual TLS)   | `wss://ocpp-tls.<zone>:8443/<stationId>` | `ocppTls.enabled: true` and `ocppTls.secretName` | Off (dev: on) | NLB port 8443, TCP passthrough (EXC-006) |
 
-`config/dev.yaml` turns on all three so dev tests every entry point. qa and prod turn on only profile 2. [OCPP TLS](#ocpp-tls-security-profile-3-ocpptlsenabled) and [Plain `ws://` for OCPP](#plain-ws-for-ocpp-albocppplainws) below say how to turn on the other two. A station on profile 1 or 2 sends its station id and password with HTTP Basic Auth. A station on profile 3 presents a client certificate signed by the secret's `ca`.
+`config/dev.yaml` turns on all three so dev tests every entry point. qa and prod turn on only profile 2. [OCPP TLS](#ocpp-tls-security-profile-3-ocpptlsenabled) and [Plain `ws://` for OCPP](#plain-ws-for-ocpp-albocppplainws) below say how to turn on the other two. A station on profile 1 or 2 sends its station id and password with HTTP Basic Auth. A station on profile 3 presents a client certificate from the CSMS, or one signed by the secret's `ca`.
 
 ## Optional features
 
@@ -188,6 +188,11 @@ aws secretsmanager create-secret --name evtivity/dev/ocpp-tls --secret-string "$
 The certificate in `cert` must name `ocpp-tls.<zone>` exactly. Stations reject a wildcard certificate unless `AllowCSMSTLSWildcards` (2.1) or `AllowCentralSystemTLSWildcards` (1.6) is true, and both default to false.
 
 Stations connect to `wss://ocpp-tls.<zone>:8443/<stationId>`. Security profiles 0 to 2 keep using `wss://ocpp.<zone>/<stationId>` through the ALB. See EXC-006.
+
+The CSMS can sign the client certificates itself (Settings > Security > Charger Certificates). Two settings go with it:
+
+- `ocppTls.forStations: true`: the CSMS sends the stations it moves to TLS to `wss://ocpp-tls.<zone>:8443`. Without it they go to the ALB, which ends the encryption and passes no client certificate on. The certificate in `cert` must then be one that the stations trust.
+- `ocppTls.clientCa: false`: the secret has no `ca`. Use it only when no station has a client certificate of your own CA: such a station could not connect any more.
 
 ### Simulator client certificate: `cssTls.enabled`
 

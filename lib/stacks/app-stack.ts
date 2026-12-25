@@ -59,6 +59,9 @@ import {
 } from '../util.js';
 import { deploymentAppSettings, movedAppSettings } from '../config/setting-ownership.js';
 
+/** The name of the load balancer that passes the encryption on to the OCPP server. */
+const ocppTlsHost = (config: Config): string => `${config.ocppTls.hostname}.${zoneApex(config)}`;
+
 export interface AppStackProps extends StackProps {
   config: Config;
   vpc: ec2.IVpc;
@@ -191,6 +194,10 @@ export class AppStack extends Stack {
       ocpi: serviceUrl(config, 'ocpi'),
     };
     const ocppTlsPort = config.ocppTls.enabled ? config.ocppTls.port : undefined;
+    // Where the CSMS sends a station that it moves to TLS.
+    const stationTlsUrl = config.ocppTls.forStations
+      ? `wss://${ocppTlsHost(config)}:${String(config.ocppTls.port)}`
+      : urls.ocpp;
     // The TLS address simulated stations connect to for security profile 2 or
     // 3. Without the OCPP TLS listener, TLS runs through the load balancer.
     // The simulator reads it, and the API writes it into a simulated station's
@@ -266,7 +273,7 @@ export class AppStack extends Stack {
             OCPP_SERVER_URL: ocppUrl,
             OCPP_TLS_SERVER_URL: simulatorTlsUrl,
             // Public wss:// address a station gets when moved to security profile 2.
-            ...(urls.ocpp !== '' && { OCPP_STATION_TLS_URL: urls.ocpp }),
+            ...(stationTlsUrl !== '' && { OCPP_STATION_TLS_URL: stationTlsUrl }),
             SEED_DEMO: 'false',
           });
           secrets['JWT_SECRET'] = ecs.Secret.fromSecretsManager(data.jwtSecret);
@@ -281,7 +288,7 @@ export class AppStack extends Stack {
             // automatic signer refuses as a controller name (the API's values).
             OCPP_SERVER_URL: ocppUrl,
             OCPP_TLS_SERVER_URL: simulatorTlsUrl,
-            ...(urls.ocpp !== '' && { OCPP_STATION_TLS_URL: urls.ocpp }),
+            ...(stationTlsUrl !== '' && { OCPP_STATION_TLS_URL: stationTlsUrl }),
             ...(urls.ocpi !== '' && { OCPI_BASE_URL: urls.ocpi }),
             // The ALB sits inside the VPC, so its X-Forwarded-For hop is trusted.
             OCPP_TRUSTED_PROXY_CIDRS: vpc.vpcCidrBlock,
@@ -309,7 +316,9 @@ export class AppStack extends Stack {
             environment['OCPP_TLS_PORT'] = String(ocppTlsPort);
             secrets['OCPP_TLS_CERT_PEM'] = ecs.Secret.fromSecretsManager(tls, 'cert');
             secrets['OCPP_TLS_KEY_PEM'] = ecs.Secret.fromSecretsManager(tls, 'key');
-            secrets['OCPP_TLS_CA_PEM'] = ecs.Secret.fromSecretsManager(tls, 'ca');
+            if (config.ocppTls.clientCa) {
+              secrets['OCPP_TLS_CA_PEM'] = ecs.Secret.fromSecretsManager(tls, 'ca');
+            }
           }
           break;
         case 'ocpi':
@@ -362,7 +371,7 @@ export class AppStack extends Stack {
             OCPP_TLS_SERVER_URL: simulatorTlsUrl,
             // The TLS address the API gives stations moved to security profile
             // 2: a simulated station follows only addresses it knows.
-            ...(urls.ocpp !== '' && { OCPP_STATION_TLS_URL: urls.ocpp }),
+            ...(stationTlsUrl !== '' && { OCPP_STATION_TLS_URL: stationTlsUrl }),
             CSS_MODE: 'standby',
             CSS_HEALTH_PORT: '8082',
           });
@@ -685,7 +694,7 @@ export class AppStack extends Stack {
       .attachToNetworkTargetGroup(tg);
     nlb.addListener('Tls', { port, protocol: elbv2.Protocol.TCP, defaultTargetGroups: [tg] });
 
-    const host = `${config.ocppTls.hostname}.${zoneApex(config)}`;
+    const host = ocppTlsHost(config);
     new route53.ARecord(this, 'Dns-ocpp-tls', {
       zone: props.hostedZone,
       recordName: host,

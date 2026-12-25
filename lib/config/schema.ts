@@ -678,13 +678,21 @@ export const configSchema = z
       .prefault({}),
 
     // SP3 mutual TLS for OCPP on an NLB with TCP passthrough. The secret
-    // holds JSON keys cert, key, ca (PEM strings).
+    // holds JSON keys cert, key and, with clientCa, ca (PEM strings).
     ocppTls: z
       .strictObject({
         enabled: z.boolean().default(false),
         secretName: z.string().optional(),
         port: z.number().int().min(1).max(65535).default(8443),
         hostname: z.string().default('ocpp-tls'),
+        // The secret has the key ca, the CA of client certificates you sign
+        // yourself. false: the CSMS signs all of them. ECS starts no task
+        // while a key it names is missing, so this cannot be found out.
+        clientCa: z.boolean().default(true),
+        // The CSMS sends stations it moves to TLS to this load balancer
+        // instead of the ALB. The certificates of the CSMS need it: the ALB
+        // ends the encryption and passes no client certificate on.
+        forStations: z.boolean().default(false),
       })
       .prefault({}),
     // Client certificate for the charging station simulator (SP3 testing).
@@ -972,6 +980,12 @@ export const configSchema = z
           message: 'required when ocppTls.enabled',
         });
       }
+    } else if (c.ocppTls.forStations) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ocppTls', 'forStations'],
+        message: 'requires ocppTls.enabled',
+      });
     }
     for (const name of SERVICE_NAMES) {
       const sc = c.services[name];
