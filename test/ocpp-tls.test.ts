@@ -39,16 +39,16 @@ const tlsSecrets = (all: Container[]): string[] =>
     .map((s) => s.Name)
     .filter((name) => name.startsWith('OCPP_TLS_'))
     .sort();
-const stationUrls = (all: Container[]): unknown[] =>
-  all.flatMap((c) =>
-    (c.Environment ?? []).filter((e) => e.Name === 'OCPP_STATION_TLS_URL').map((e) => e.Value),
-  );
+const valuesOf = (all: Container[], name: string): unknown[] =>
+  all.flatMap((c) => (c.Environment ?? []).filter((e) => e.Name === name).map((e) => e.Value));
+const stationUrls = (all: Container[]): unknown[] => valuesOf(all, 'OCPP_STATION_TLS_URL');
 
 void describe('ocppTls', () => {
   void it('names the ca of the secret by default, and stations go to the ALB', () => {
     const all = containers({});
     assert.deepEqual(tlsSecrets(all), ['OCPP_TLS_CA_PEM', 'OCPP_TLS_CERT_PEM', 'OCPP_TLS_KEY_PEM']);
     for (const url of stationUrls(all)) assert.match(String(url), /^wss:\/\/ocpp\.[^:]+$/);
+    assert.deepEqual(valuesOf(all, 'OCPP_PUBLIC_URL'), []);
   });
 
   void it('starts without a ca, and sends stations where client certificates arrive', () => {
@@ -58,6 +58,10 @@ void describe('ocppTls', () => {
     // api, ocpp and the simulator agree.
     assert.equal(urls.length, 3);
     for (const url of urls) assert.match(String(url), /^wss:\/\/ocpp-tls\.[^:]+:8443$/);
+    // api and ocpp know the ALB host as well, so the authority still excludes it.
+    const others = valuesOf(all, 'OCPP_PUBLIC_URL');
+    assert.equal(others.length, 2);
+    for (const url of others) assert.match(String(url), /^wss:\/\/ocpp\.[^:]+$/);
   });
 
   void it('refuses to send stations to a load balancer that is off', () => {

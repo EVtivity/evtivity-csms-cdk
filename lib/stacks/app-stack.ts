@@ -198,6 +198,11 @@ export class AppStack extends Stack {
     const stationTlsUrl = config.ocppTls.forStations
       ? `wss://${ocppTlsHost(config)}:${String(config.ocppTls.port)}`
       : urls.ocpp;
+    const stationAddresses = {
+      ...(stationTlsUrl !== '' && { OCPP_STATION_TLS_URL: stationTlsUrl }),
+      // The ALB host too: the authorities of the CSMS sign no certificate for a host it serves.
+      ...(urls.ocpp !== '' && stationTlsUrl !== urls.ocpp && { OCPP_PUBLIC_URL: urls.ocpp }),
+    };
     // The TLS address simulated stations connect to for security profile 2 or
     // 3. Without the OCPP TLS listener, TLS runs through the load balancer.
     // The simulator reads it, and the API writes it into a simulated station's
@@ -273,7 +278,7 @@ export class AppStack extends Stack {
             OCPP_SERVER_URL: ocppUrl,
             OCPP_TLS_SERVER_URL: simulatorTlsUrl,
             // Public wss:// address a station gets when moved to security profile 2.
-            ...(stationTlsUrl !== '' && { OCPP_STATION_TLS_URL: stationTlsUrl }),
+            ...stationAddresses,
             SEED_DEMO: 'false',
           });
           secrets['JWT_SECRET'] = ecs.Secret.fromSecretsManager(data.jwtSecret);
@@ -288,7 +293,7 @@ export class AppStack extends Stack {
             // automatic signer refuses as a controller name (the API's values).
             OCPP_SERVER_URL: ocppUrl,
             OCPP_TLS_SERVER_URL: simulatorTlsUrl,
-            ...(stationTlsUrl !== '' && { OCPP_STATION_TLS_URL: stationTlsUrl }),
+            ...stationAddresses,
             ...(urls.ocpi !== '' && { OCPI_BASE_URL: urls.ocpi }),
             // The ALB sits inside the VPC, so its X-Forwarded-For hop is trusted.
             OCPP_TRUSTED_PROXY_CIDRS: vpc.vpcCidrBlock,
