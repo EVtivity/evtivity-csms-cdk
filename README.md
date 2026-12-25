@@ -88,6 +88,8 @@ Hostnames are `<service>.<subdomain>.<apex>`. With `domain.subdomain: dev` the d
 | `monitoring.alarmEmail`                     | Email address that receives alerts                                                   |
 | `rotation.databaseDays`                     | How often database credentials rotate                                                |
 
+When reCAPTCHA refuses every sign-in, set `RECAPTCHA_DISABLED: 'true'` under `services.api.env` and deploy: it switches reCAPTCHA off (CSMS 0.1.57 or later). Correct the keys in the CSMS under Settings > Security > reCAPTCHA, then remove the line.
+
 ### 2. Deploy
 
 ```bash
