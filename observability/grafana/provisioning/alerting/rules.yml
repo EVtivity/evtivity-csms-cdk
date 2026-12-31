@@ -862,7 +862,9 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: 'max(load_management_applied_age_max_seconds)'
+              # A send that fails stores no time, so a site that fails every send for
+              # 15 minutes has no age: it counts as 901 s.
+              expr: 'max by (site) (load_management_site_limits_age_seconds) or 901 * max by (site) (min_over_time(load_management_site_send_failed[15m]) and load_management_site_send_failed offset 15m)'
               refId: A
           - refId: B
             relativeTimeRange:
@@ -892,7 +894,7 @@ groups:
               refId: C
         for: 5m
         annotations:
-          summary: 'A site with load management has not had its limits sent for 15 minutes'
+          summary: 'Site {{ $labels.site }}: load management has not sent its limits for 15 minutes'
         labels:
           severity: warning
         noDataState: OK
@@ -954,7 +956,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: 'max(load_management_stations_waiting_for_reading_over_15m)'
+              expr: 'max by (site) (load_management_site_stations_waiting_for_reading_over_15m)'
               refId: A
           - refId: B
             relativeTimeRange:
@@ -984,7 +986,7 @@ groups:
               refId: C
         for: 5m
         annotations:
-          summary: 'A station accepted a lowered EVSE limit more than 15 minutes ago and no meter reading shows its car follows it, so raises beside it wait (worker log: Load management raises held; the station badge on the Load Management tab reads Waiting for Reading)'
+          summary: 'Site {{ $labels.site }}: a station accepted a lowered EVSE limit more than 15 minutes ago and no meter reading shows its car follows it, so raises beside it wait (worker log: Load management raises held; the station badge on the Load Management tab reads Waiting for Reading)'
         labels:
           severity: warning
         noDataState: OK
@@ -1000,7 +1002,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: 'max(load_management_sites_over_capacity)'
+              expr: 'max by (site) (load_management_site_over_capacity)'
               refId: A
           - refId: B
             relativeTimeRange:
@@ -1030,9 +1032,55 @@ groups:
               refId: C
         for: 5m
         annotations:
-          summary: 'A site draws more than its capacity'
+          summary: 'Site {{ $labels.site }} draws more than its capacity'
         labels:
           severity: critical
+        noDataState: OK
+        execErrState: Error
+
+      - uid: feat-load-management-unconfirmed
+        title: Charging Limits Not Confirmed
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'max by (site) (load_management_site_stations_unconfirmed)'
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+              refId: C
+        for: 5m
+        annotations:
+          summary: 'Site {{ $labels.site }}: stations without a confirmed limit put, or could put, a circuit, panel, transformer or unit over its limit for more than 5 minutes (the Load Management tab of the site names them)'
+        labels:
+          severity: warning
         noDataState: OK
         execErrState: Error
 

@@ -737,8 +737,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(load_management_applied_age_max_seconds)",
-          "legendFormat": "seconds"
+          "expr": "max by (site) (load_management_site_limits_age_seconds)",
+          "legendFormat": "{{site}}"
         }
       ],
       "fieldConfig": {
@@ -780,8 +780,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(load_management_sites_over_capacity)",
-          "legendFormat": "sites"
+          "expr": "max by (site) (load_management_site_over_capacity)",
+          "legendFormat": "{{site}}"
         }
       ],
       "fieldConfig": {
@@ -1234,8 +1234,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(load_management_stations_waiting_for_reading_over_15m)",
-          "legendFormat": "stations"
+          "expr": "max by (site) (load_management_site_stations_waiting_for_reading_over_15m)",
+          "legendFormat": "{{site}}"
         }
       ],
       "fieldConfig": {
@@ -1396,6 +1396,73 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "description": "feat-worker-queue-backlog: for 15m"
+    },
+    {
+      "type": "timeseries",
+      "title": "Stations Without a Confirmed Limit (alert > 0, warning)",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 101
+      },
+      "id": 422,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (site) (load_management_site_stations_unconfirmed)",
+          "legendFormat": "{{site}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "line+area"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "feat-load-management-unconfirmed: for 5m"
     }
   ]
 }
